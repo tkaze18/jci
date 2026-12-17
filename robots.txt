@@ -1,0 +1,10 @@
+# James Cubitt Interiors · https://www.jamescubittinteriors.com
+User-agent: *
+Allow: /
+Disallow: /staff/
+Disallow: /feedback/
+Disallow: /client-portal/
+Disallow: /start/
+Disallow: /staff-portal-setup/
+
+Sitemap: https://www.jamescubittinteriors.com/sitemap.xml

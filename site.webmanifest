@@ -1,0 +1,13 @@
+{
+  "name": "James Cubitt Interiors",
+  "short_name": "JCI",
+  "description": "Interior architects in Lagos, Nigeria, improving wellbeing through interior design.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#0b0b0b",
+  "theme_color": "#0b0b0b",
+  "icons": [
+    { "src": "/assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/img/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

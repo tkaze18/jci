@@ -1,10 +1,13 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const CATEGORIES = ['Design', 'Documentation', 'Meetings', 'Site visit', 'Procurement', 'Client presentation', 'Research', 'Admin', 'Business development', 'Training'];
+  const DEFAULT_CATS = [['Design', 1], ['Documentation', 1], ['Meetings', 1], ['Site visit', 1], ['Procurement', 1], ['Client presentation', 1], ['Research', 0], ['Admin', 0], ['Business development', 0], ['Training', 0]].map(([name, b]) => ({ name, billable: !!b, active: true }));
+  const catList = () => (Array.isArray(S.settings && S.settings.time_categories) && S.settings.time_categories.length ? S.settings.time_categories : DEFAULT_CATS);
+  const CATS = () => catList().filter(c => c.active !== false).map(c => c.name);
+  const catBillable = n => { const c = catList().find(x => x.name === n); return c ? c.billable !== false : true; };
   const COLORS = ['#E3232B', '#1d4ed8', '#0f766e', '#b45309', '#7c3aed', '#be185d', '#15803d', '#475569', '#0369a1', '#a16207'];
   const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', staff: 'Staff' };
-  const S = { sb: null, me: null, tab: 'track', projects: [], entries: [], timer: null, people: [], team: [], timers: [], settings: { lock_before: null, daily_hours: 8, weekly_hours: 40, weekly_target: 40 }, sheets: [], allSheets: [], apTab: 'pending', attOffset: -1, leaveTypes: [], holidays: [], myLeave: [], myAllow: [], allLeave: [], allAllow: [], leaveTab: 'requests', calMonth: null, holYear: null, myExp: [], allExp: [], expTab: 'pending', expMonth: '', finRange: 'month', rates: [], taskRates: [], lifeFin: null, plan: [], schOffset: 0, invoices: [], recurring: [], invTab: 'all', invId: null, cms: {}, cmsTab: 'articles', suppliers: [], bills: [], payTab: 'pay', projFilter: 'active', projFocus: null, hub: null, hubPid: null, hubView: 'board', hubWho: '', hubStage: '', myTasks: [], mtDone: false, enq: [], enqSt: 'open', enqKind: '', enqQ: '', jobs: [], jobView: 'all', jobStage: '', jobQ: '', jobSector: '', jobOwner: '', weekOffset: 0, range: 'week', fProj: '', fStaff: '' };
+  const S = { sb: null, me: null, tab: 'track', projects: [], entries: [], timer: null, people: [], team: [], timers: [], settings: { lock_before: null, daily_hours: 8, weekly_hours: 40, weekly_target: 40 }, sheets: [], allSheets: [], apTab: 'pending', attOffset: -1, leaveTypes: [], holidays: [], myLeave: [], myAllow: [], allLeave: [], allAllow: [], leaveTab: 'requests', calMonth: null, holYear: null, myExp: [], allExp: [], expTab: 'pending', expMonth: '', finRange: 'month', rates: [], taskRates: [], lifeFin: null, plan: [], schOffset: 0, invoices: [], recurring: [], invTab: 'all', invId: null, cms: {}, cmsTab: 'articles', evQ: '', ciQ: '', events: [], evRegs: [], evId: null, evTab: 'requested', evMail: true, suppliers: [], bills: [], payTab: 'pay', projFilter: 'active', projFocus: null, hub: null, hubPid: null, hubView: 'board', hubWho: '', hubStage: '', myTasks: [], mtDone: false, enq: [], enqSt: 'open', enqKind: '', enqQ: '', jobs: [], jobView: 'all', jobStage: '', jobQ: '', jobSector: '', jobOwner: '', weekOffset: 0, range: 'week', fProj: '', fStaff: '' };
   const CFG = window.JCI_PORTAL || {};
   const HERE = location.origin + location.pathname;
 
@@ -75,6 +78,8 @@
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
     enquiries: '<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/>',
     cms: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M6 7h7M6 10h12M6 13h9"/>',
+    feedback: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="m9 10 2 2 4-4"/>',
+    events: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 14h3"/>',
     payables: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5M15 16l2 2 3-3"/>',
     mytasks: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
     hub: '<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="11" rx="1"/><rect x="17" y="3" width="4" height="14" rx="1"/>',
@@ -88,14 +93,14 @@
   const NAV = () => [
     ['My work', [['mytasks', 'My tasks'], ...(can('track') ? [['track', 'Track time'], ['sheet', 'Timesheet']] : []), ...(can('leave') ? [['leave', 'Time off']] : []), ...(can('expenses') ? [['expenses', 'Expenses']] : []), ['mine', 'My dashboard']]],
     ['Projects', can('pm') ? [['hub', 'Project hub']] : []],
-    ['Business', [...(can('enquiries') ? [['enquiries', 'Enquiries']] : []), ...(can('pipeline') || S.jobs.length ? [['jobs', 'Jobs and pipeline']] : [])]],
+    ['Business', [...(can('enquiries') ? [['enquiries', 'Enquiries'], ['feedback', 'Client feedback'], ['events', 'Events']] : []), ...(can('pipeline') || S.jobs.length ? [['jobs', 'Jobs and pipeline']] : [])]],
     ['Team', [...(can('team') ? [['team', 'Team overview']] : []), ...(can('approvals') ? [['approvals', 'Approvals']] : []), ...(can('team_leave') ? [['teamleave', 'Team time off']] : []), ...(can('team_expenses') ? [['teamexp', 'Team expenses']] : []), ...(can('team') ? [['attendance', 'Attendance'], ['reports', 'Reports']] : []), ...(can('profit') ? [['profit', 'Profit and costs']] : []), ...(can('schedule') ? [['schedule', 'Schedule']] : []), ...(can('forecast') ? [['forecast', 'Forecast']] : []), ...(can('projects') ? [['projects', 'Projects']] : [])]],
     ['Website', can('cms') ? [['cms', 'Website content']] : []],
     ['Billing', [...(can('invoices') ? [['invoices', 'Invoices'], ['recurring', 'Recurring invoices']] : []), ...(can('payables') ? [['payables', 'Payables']] : [])]],
     ['Admin', [...(can('people') ? [['people', 'People and access']] : []), ...(can('settings') ? [['settings', 'Workspace settings'], ['data', 'Data and backups']] : [])]],
     ['Settings', [['account', 'My account'], ['alerts', 'Email alerts'], ['security', 'Two-step login']]],
   ].filter(g => g[1].length);
-  const TITLE = { track: 'Track time', sheet: 'Timesheet', mine: 'My dashboard', team: 'Team overview', reports: 'Reports', projects: 'Projects', people: 'People and access', alerts: 'Email alerts', approvals: 'Approvals', attendance: 'Attendance', settings: 'Workspace settings', leave: 'Time off', teamleave: 'Team time off', expenses: 'Expenses', teamexp: 'Team expenses', profit: 'Profit and costs', schedule: 'Schedule', forecast: 'Forecast', jobs: 'Jobs and pipeline', enquiries: 'Enquiries', cms: 'Website content', security: 'Two-step login', payables: 'Payables', mytasks: 'My tasks', hub: 'Project hub', account: 'My account', data: 'Data and backups', invoices: 'Invoices', invoice: 'Invoice', recurring: 'Recurring invoices' };
+  const TITLE = { track: 'Track time', sheet: 'Timesheet', mine: 'My dashboard', team: 'Team overview', reports: 'Reports', projects: 'Projects', people: 'People and access', alerts: 'Email alerts', approvals: 'Approvals', attendance: 'Attendance', settings: 'Workspace settings', leave: 'Time off', teamleave: 'Team time off', expenses: 'Expenses', teamexp: 'Team expenses', profit: 'Profit and costs', schedule: 'Schedule', forecast: 'Forecast', jobs: 'Jobs and pipeline', enquiries: 'Enquiries', cms: 'Website content', security: 'Two-step login', payables: 'Payables', events: 'Events', feedback: 'Client feedback', mytasks: 'My tasks', hub: 'Project hub', account: 'My account', data: 'Data and backups', invoices: 'Invoices', invoice: 'Invoice', recurring: 'Recurring invoices' };
 
   /* ---------- boot ---------- */
   async function boot(){
@@ -105,7 +110,7 @@
     }
     const flow = /type=(invite|recovery)/.exec(location.hash)?.[1] || null;
     S.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-    S.sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') showSetPassword('recovery'); if (ev === 'SIGNED_OUT') showLogin(); });
+    S.sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') showSetPassword('recovery'); if (ev === 'SIGNED_OUT') { clearTimeout(S.idleT); clearTimeout(S.idleW); const d = document.getElementById('idleDlg'); if (d && d.open) d.close(); showLogin(); } });
     const { data: { session } } = await S.sb.auth.getSession();
     if (flow && session) { history.replaceState(null, '', HERE); return showSetPassword(flow); }
     if (!session) return showLogin();
@@ -231,15 +236,40 @@
   }
 
   /* ---------- top bar ---------- */
+  async function signOutNow(reason){
+    clearTimeout(S.idleT); clearTimeout(S.idleW); const d = $('#idleDlg'); if (d && d.open) d.close();
+    await S.sb.auth.signOut();
+    if (reason) setTimeout(() => toast(reason), 300);
+  }
+  function startIdleWatch(){
+    if (S.idleOn) return; S.idleOn = true;
+    const reset = () => {
+      if (!S.me) return; clearTimeout(S.idleT); clearTimeout(S.idleW);
+      const mins = Number((S.settings || {}).idle_signout_minutes ?? 60); if (!mins) return;
+      S.idleW = setTimeout(() => {
+        let d = $('#idleDlg');
+        if (!d) { d = document.createElement('dialog'); d.id = 'idleDlg'; d.className = 'idle-dlg'; d.innerHTML = `<h2>Are you still there?</h2><p class="sub">For security, you’ll be signed out in <b id="idleSec">60</b> seconds because there’s been no activity.</p><div class="dlg-actions"><button class="btn ghost" id="idleOut">Sign out now</button><button class="btn red" id="idleStay">Stay signed in</button></div>`; document.body.appendChild(d);
+          d.querySelector('#idleStay').onclick = () => { d.close(); reset(); }; d.querySelector('#idleOut').onclick = () => signOutNow(); }
+        d.showModal(); let n = 60; const el = d.querySelector('#idleSec'); el.textContent = n;
+        clearInterval(S.idleC); S.idleC = setInterval(() => { n--; el.textContent = Math.max(0, n); if (n <= 0 || !d.open) clearInterval(S.idleC); }, 1000);
+      }, Math.max(1, mins - 1) * 60000);
+      S.idleT = setTimeout(() => signOutNow('You were signed out after a period of no activity.'), mins * 60000);
+    };
+    let last = 0; const nudge = () => { const t = Date.now(); if (t - last > 15000) { last = t; const d = $('#idleDlg'); if (!(d && d.open)) reset(); } };
+    ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(ev => addEventListener(ev, nudge, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
+    S.idleReset = reset; reset();
+  }
   function renderTop(){
     $('#nav').innerHTML = NAV().map(([h, items]) => `<div class="nav-group"><p>${h}</p>${items.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k || (k === 'invoices' && S.tab === 'invoice') ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${l}</span>${k === 'track' ? '<em class="nav-clock" id="navClock" hidden></em>' : ''}${k === 'approvals' && pendingCount() ? `<em class="nav-count">${pendingCount()}</em>` : ''}${k === 'teamleave' && pendingLeave() ? `<em class="nav-count">${pendingLeave()}</em>` : ''}${k === 'teamexp' && pendingExp() ? `<em class="nav-count">${pendingExp()}</em>` : ''}${k === 'mytasks' && myOpenTasks() ? `<em class="nav-count">${myOpenTasks()}</em>` : ''}${k === 'enquiries' && newEnq() ? `<em class="nav-count">${newEnq()}</em>` : ''}</button>`).join('')}</div>`).join('');
     $$('#nav [data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
-    $('#who').innerHTML = `<span class="av"></span><span class="who-t"><b></b><small></small></span><button class="icon" id="signout" title="Sign out" aria-label="Sign out">${ico('out')}</button>`;
+    $('#who').innerHTML = `<span class="av"></span><span class="who-t"><b></b><small></small></span><button class="signout-btn" id="signout" title="Sign out">${ico('out')}<span>Sign out</span></button>`;
     $('#who .av').textContent = initials(S.me.full_name || S.me.email);
     $('#who b').textContent = S.me.full_name || S.me.email;
     $('#who small').textContent = ROLE_LABEL[S.me.role];
-    $('#signout').onclick = () => S.sb.auth.signOut();
+    $('#signout').onclick = () => signOutNow();
     $('#pageTitle').textContent = TITLE[S.tab];
+    startIdleWatch();
     tick();
   }
   async function go(tab){
@@ -250,7 +280,7 @@
     if (['schedule', 'forecast', 'mine'].includes(tab)) await loadPlan();
     if (tab === 'jobs') await loadJobs();
     S.tab = tab; closeMenu(); renderTop();
-    if (['team', 'reports', 'people', 'projects', 'approvals', 'attendance', 'settings', 'teamleave', 'teamexp', 'profit', 'schedule', 'forecast', 'data'].includes(tab) && isMgr()) { main('<div class="notice"><p class="sub">Loading…</p></div>'); await loadTeam(); renderTop(); }
+    if (['team', 'reports', 'people', 'projects', 'approvals', 'attendance', 'settings', 'teamleave', 'teamexp', 'profit', 'schedule', 'forecast', 'data'].includes(tab) && isMgr()) { main('<div class="jcl" role="status" aria-label="Loading"><div class="jcl-cube-wrap"><div class="jcl-cube"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="jcl-shadow"></div></div></div>'); await loadTeam(); renderTop(); }
     render(true);
   }
   const openMenu = () => { document.body.classList.add('menu-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); };
@@ -307,6 +337,8 @@
     else if (S.tab === 'account') renderAccount();
     else if (S.tab === 'mytasks') renderMyTasks();
     else if (S.tab === 'payables') renderPayables();
+    else if (S.tab === 'events') renderEvents();
+    else if (S.tab === 'feedback') renderFeedback();
     else if (S.tab === 'hub') renderHub();
     else if (S.tab === 'data') renderData();
     else if (S.tab === 'forecast') renderForecast();
@@ -315,7 +347,8 @@
     else if (S.tab === 'recurring') renderRecurring();
   }
   const projOptions = (sel, all) => `<option value="">${all ? 'All projects' : 'Select project'}</option>` + S.projects.filter(p => !p.archived || p.id === sel).map(p => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${p.job_code ? esc(p.job_code) + ' · ' : p.status === 'pipeline' ? 'Proposal · ' : ''}${esc(p.name)}${p.client ? ' · ' + esc(p.client) : ''}</option>`).join('');
-  const catOptions = sel => CATEGORIES.map(c => `<option${c === sel ? ' selected' : ''}>${c}</option>`).join('');
+  const addOpt = list => (S.me && can('settings')) ? `<option value="__add" data-list="${list}">+ Add a new category…</option>` : '';
+  const catOptions = sel => (sel && !CATS().includes(sel) ? [sel, ...CATS()] : CATS()).map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('') + addOpt('time');
 
   /* ---------- track ---------- */
   function renderTrack(){
@@ -325,7 +358,7 @@
       <div class="timer" id="timerBox">
         <input type="text" id="tNote" placeholder="What are you working on?" value="${esc(t.note || '')}" aria-label="Task description" maxlength="500">
         <select id="tProj" aria-label="Project">${projOptions(t.project_id)}</select>
-        <select id="tCat" aria-label="Category">${catOptions(t.category || 'Design')}</select>
+        <select id="tCat" aria-label="Category">${catOptions(t.category || CATS()[0])}</select>
         <label class="bill"><input type="checkbox" id="tBill" ${t.billable === false ? '' : 'checked'}>Billable</label>
         <div style="display:flex;align-items:center;gap:12px"><span class="clock" id="clk">00:00:00</span><button class="btn startbtn" id="tBtn">Start</button></div>
       </div>
@@ -336,7 +369,7 @@
           <label class="c2">Date<input type="date" name="date" value="${today}" max="${today}" required></label>
           <label>Start<input type="time" name="from" value="09:00" required></label>
           <label>End<input type="time" name="to" value="10:00" required></label>
-          <label>Category<select name="category">${catOptions('Design')}</select></label>
+          <label>Category<select name="category">${catOptions(CATS()[0])}</select></label>
           <label class="bill" style="align-self:center;margin-top:16px"><input type="checkbox" name="billable" checked>Billable</label>
           <div class="c6" style="display:flex;justify-content:flex-end"><button class="btn" type="submit">Add entry</button></div>
         </form>
@@ -344,6 +377,8 @@
       <div id="days"></div>`);
     $('#tBtn').onclick = () => S.timer ? stopTimer() : startTimer();
     $('#tNote').addEventListener('keydown', e => { if (e.key === 'Enter' && !S.timer) startTimer(); });
+    if ($('#tCat') && $('#tBill')) $('#tCat').addEventListener('change', e => { $('#tBill').checked = catBillable(e.target.value); });
+    { const mf = $('#manForm'); if (mf && mf.category && mf.billable) { mf.billable.checked = catBillable(mf.category.value); mf.category.addEventListener('change', () => { mf.billable.checked = catBillable(mf.category.value); }); } }
     $('#manForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), [s, en] = spanFrom(f);
       if (!f.get('project_id')) return toast('Choose a project');
@@ -643,7 +678,14 @@
   }
 
   /* ---------- costs, profit and expenses ---------- */
-  const EXP_CATS = ['Transport', 'Travel and accommodation', 'Meals and entertainment', 'Materials and samples', 'Printing', 'Site supplies', 'Software and subscriptions', 'Other'];
+  const LIST_DEFAULTS = {
+    expense: ['Transport', 'Travel and accommodation', 'Meals and entertainment', 'Materials and samples', 'Printing', 'Site supplies', 'Software and subscriptions', 'Other'],
+    bill: ['Materials and finishes', 'Furniture and FF&E', 'Lighting', 'Subcontractor', 'Consultant', 'Transport and logistics', 'Printing and samples', 'Rent and utilities', 'Software and subscriptions', 'Office and admin', 'Other'],
+    sector: ['Workplace', 'Hospitality', 'Residential', 'Retail', 'Healthcare', 'Education', 'Mixed use', 'Other'] };
+  const LIST_COL = { expense: 'expense_categories', bill: 'bill_categories', sector: 'sector_list' };
+  const listAll = k => { const v = S.settings && S.settings[LIST_COL[k]]; return Array.isArray(v) && v.length ? v : LIST_DEFAULTS[k].map(name => ({ name, active: true })); };
+  const listOn = k => listAll(k).filter(x => x.active !== false).map(x => x.name);
+  const listOpts = (k, sel) => (sel && !listOn(k).includes(sel) ? [sel, ...listOn(k)] : listOn(k)).map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('') + addOpt(k);
   const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'XOF'];
   const money = n => new Intl.NumberFormat('en-NG', { style: 'currency', currency: S.settings.currency || 'NGN', maximumFractionDigits: 0 }).format(Number(n) || 0);
   const moneyC = n => Math.abs(Number(n) || 0) >= 1e7 ? new Intl.NumberFormat('en-NG', { style: 'currency', currency: S.settings.currency || 'NGN', notation: 'compact', maximumFractionDigits: 2 }).format(Number(n) || 0) : money(n);
@@ -677,7 +719,7 @@
       <form class="card f" id="exF" style="margin-top:14px"><h2 class="c6">Add an expense</h2>
         <label class="c2">Date<input type="date" name="spent_on" value="${today}" max="${today}" required></label>
         <label class="c2">Project<select name="project_id" required>${projOptions('')}</select></label>
-        <label class="c2">Category<select name="category">${EXP_CATS.map(c => `<option>${c}</option>`).join('')}</select></label>
+        <label class="c2">Category<select name="category">${listOpts('expense')}</select></label>
         <label>Currency<select name="currency">${curOpts(baseCur())}</select></label><label>Amount<input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" required placeholder="0.00"></label>
         <label class="c4">What was it for?<input name="note" maxlength="500" required placeholder="e.g. Uber to Afreximbank site meeting"></label>
         <label class="c3">Receipt (photo or PDF, up to 5 MB)<input type="file" name="receipt" accept="image/*,application/pdf" capture="environment"></label>
@@ -771,7 +813,7 @@
   async function loadRates(){ if (!can('settings')) return; const { data } = await S.sb.from('member_rates').select('*'); S.rates = data || []; }
 
   function editProject(p){
-    const cats = CATEGORIES, tr = S.taskRates.filter(r => r.project_id === p.id);
+    const cats = CATS(), tr = S.taskRates.filter(r => r.project_id === p.id);
     $('#editForm').innerHTML = `<h2 class="c6">Edit project</h2>
       <label>Job ID<input name="job_code" maxlength="20" value="${esc(p.job_code || '')}" placeholder="J001" style="text-transform:uppercase"></label><label class="c3">Name<input name="name" required maxlength="120" value="${esc(p.name)}"></label><label class="c2">Client<input name="client" value="${esc(p.client || '')}"></label><label>Colour<input type="color" name="color" value="${esc(p.color)}" class="swatch" style="width:100%;height:42px"></label>
       <label class="c2">Team lead<input name="team_lead" maxlength="60" value="${esc(p.team_lead || '')}" placeholder="e.g. JA/EO"></label><label class="c2">Year<input type="number" name="year" min="1990" max="2100" value="${p.year ?? ''}"></label><label class="c2">Type<input name="project_type" maxlength="60" value="${esc(p.project_type || '')}" placeholder="e.g. Workplace"></label>
@@ -1089,7 +1131,6 @@
     ['lead', 'Lead', 10, 'pipe', '#94a3b8'], ['qualified', 'Qualified', 25, 'pipe', '#0369a1'], ['proposal', 'Proposal sent', 50, 'pipe', '#7c3aed'], ['negotiation', 'Negotiation', 75, 'pipe', '#b45309'],
     ['won', 'Won', 100, 'job', '#15803d'], ['in_progress', 'In progress', 100, 'job', '#0f766e'], ['on_hold', 'On hold', 100, 'job', '#a16207'], ['completed', 'Completed', 100, 'done', '#475569'], ['lost', 'Lost', 0, 'lost', '#E3232B']];
   const STG = Object.fromEntries(STAGES.map(([k, l, p, g, c]) => [k, { l, p, g, c }]));
-  const SECTORS = ['Workplace', 'Hospitality', 'Residential', 'Retail', 'Healthcare', 'Education', 'Mixed use', 'Other'];
   const SOURCES = ['Repeat client', 'Referral', 'Tender', 'Architect / partner', 'Website', 'Event', 'Direct approach', 'Other'];
   async function loadJobs(){ const { data } = await S.sb.from('jobs').select('*').order('updated_at', { ascending: false }); S.jobs = data || []; }
   const canEditJob = j => can('pipeline') || j.owner_id === S.me.id || j.lead_id === S.me.id;
@@ -1110,7 +1151,7 @@
       <div class="funnel">${STAGES.filter(s => s[3] === 'pipe' || s[3] === 'job').map(([k, l]) => { const g = J.filter(j => j.stage === k); return `<button data-fst="${k}" class="${S.jobStage === k ? 'on' : ''}" style="--c:${STG[k].c}"><small>${l}</small><b>${g.length}</b><span>${money(g.reduce((a, j) => a + Number(j.value), 0))}</span></button>`; }).join('')}</div>` : ''}
       <div class="toolbar"><div class="seg">${[['all', 'All'], ['pipe', 'Pipeline'], ['job', 'Live jobs'], ['done', 'Completed'], ['lost', 'Lost']].map(([k, l]) => `<button data-jv="${k}" class="${S.jobView === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <input type="search" id="jobQ" placeholder="Search client, project or ref" value="${esc(S.jobQ || '')}" aria-label="Search">
-        <select id="jobSector" aria-label="Sector"><option value="">All sectors</option>${SECTORS.map(s => `<option ${S.jobSector === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <select id="jobSector" aria-label="Sector"><option value="">All sectors</option>${listOn('sector').map(s => `<option ${S.jobSector === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
         ${isMgr() ? `<select id="jobOwner" aria-label="Person"><option value="">Everyone</option>${owners.map(p => `<option value="${esc(p.id)}" ${S.jobOwner === p.id ? 'selected' : ''}>${esc(p.full_name || p.email)}</option>`).join('')}</select>` : ''}
         ${S.jobStage ? `<button class="btn ghost sm" id="jobClr">Clear stage: ${STG[S.jobStage].l} ×</button>` : ''}</div>
       <div class="card scroll">${list.length ? `<table class="sheet jobs-t"><thead><tr><th>Ref</th><th style="text-align:left">Opportunity / job</th><th style="text-align:left">Sector</th><th style="text-align:left">Stage</th><th>Value</th><th>Prob.</th><th style="text-align:left">Owner</th><th style="text-align:left">Next action</th><th>Close / start</th></tr></thead><tbody>
@@ -1141,7 +1182,7 @@
       <label>Probability %<input type="number" name="probability" min="0" max="100" value="${x.probability}" ${dis}></label>
       <label>Currency<select name="currency" ${dis}>${curOpts(x.currency || baseCur())}</select></label><label>Fee value<input type="number" name="value" min="0" step="1000" value="${x.value}" ${dis}></label>
       <label class="c2">Expected decision<input type="date" name="expected_close" value="${x.expected_close || ''}" ${dis}></label>
-      <label class="c2">Sector<select name="sector" ${dis}>${opt(SECTORS, x.sector)}</select></label><label class="c2">Location<input name="location" value="${esc(x.location)}" ${dis}></label><label class="c2">Source<select name="source" ${dis}>${opt(SOURCES, x.source)}</select></label>
+      <label class="c2">Sector<select name="sector" ${dis}>${opt(listOn('sector'), x.sector)}${addOpt('sector')}</select></label><label class="c2">Location<input name="location" value="${esc(x.location)}" ${dis}></label><label class="c2">Source<select name="source" ${dis}>${opt(SOURCES, x.source)}</select></label>
       <label class="c4">Services<input name="services" value="${esc(x.services)}" ${dis} placeholder="e.g. Interior design, FF&E, project monitoring"></label><label class="c2">Size (m²)<input type="number" name="size_sqm" min="0" value="${x.size_sqm ?? ''}" ${dis}></label>
       <label class="c2">Contact name<input name="contact_name" value="${esc(x.contact_name)}" ${dis}></label><label class="c2">Contact email<input type="email" name="contact_email" value="${esc(x.contact_email)}" ${dis}></label><label class="c2">Contact phone<input name="contact_phone" value="${esc(x.contact_phone)}" ${dis}></label>
       <label class="c3">BD owner<select name="owner_id" ${can('pipeline') ? '' : 'disabled'}>${pplOpt(x.owner_id)}</select></label><label class="c3">Project lead<select name="lead_id" ${can('pipeline') ? '' : 'disabled'}>${pplOpt(x.lead_id)}</select></label>
@@ -1178,7 +1219,7 @@
   }
 
   /* ---------- website enquiries ---------- */
-  const ENQ_KIND = { brief: 'Project brief', project: 'Project enquiry', vendor: 'Vendor registration', newsletter: 'Newsletter', career: 'Career enquiry', other: 'Other' };
+  const ENQ_KIND = { brief: 'Project brief', project: 'Project enquiry', event: 'Seat request', survey: 'Design Exchange questionnaire', feedback: 'Client feedback', vendor: 'Vendor registration', newsletter: 'Newsletter', career: 'Career enquiry', other: 'Other' };
   const ENQ_ST = { new: 'New', in_progress: 'In progress', closed: 'Closed', converted: 'Converted to opportunity', spam: 'Spam' };
   async function loadEnq(){ if (!can('enquiries')) return; const { data } = await S.sb.from('enquiries').select('*').order('created_at', { ascending: false }).limit(1000); S.enq = data || []; }
   const newEnq = () => can('enquiries') ? S.enq.filter(q => q.status === 'new' && q.kind !== 'newsletter').length : 0;
@@ -1191,7 +1232,7 @@
       <div class="toolbar"><div class="seg">${[['open', 'Open'], ['all', 'All'], ['closed', 'Closed'], ['converted', 'Converted'], ['spam', 'Spam']].map(([k, l]) => `<button data-es="${k}" class="${S.enqSt === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <select id="enqKind" aria-label="Type"><option value="">All except newsletter</option>${Object.entries(ENQ_KIND).map(([k, l]) => `<option value="${k}" ${S.enqKind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input type="search" id="enqQ" placeholder="Search name, company or message" value="${esc(S.enqQ || '')}" aria-label="Search"></div>
-      <div class="card">${list.length ? list.map(q => `<div class="aprow enq-row ${q.status === 'new' ? 'is-new' : ''}" data-enq="${esc(q.id)}" tabindex="0" role="button"><span class="av">${esc(initials(q.name || q.company || q.email))}</span><span class="ap-t"><b>${esc(q.name || q.email || 'Website visitor')}${q.company ? ' · ' + esc(q.company) : ''}</b><small>${ENQ_KIND[q.kind]} · ${new Date(q.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${q.assigned_to ? ' · ' + esc(nameOf(q.assigned_to)) : ''}</small>${q.kind === 'brief' ? `<span class="enq-tags">${['Type of space', 'Location', 'Size', 'Budget', 'Start'].map(k => q.details?.[k]).filter(Boolean).map(v => `<em>${esc(v)}</em>`).join('')}</span>` : ''}${q.message ? `<span class="enq-msg">${esc(q.message.slice(0, 160))}${q.message.length > 160 ? '…' : ''}</span>` : ''}</span><span class="enq-st enq-${q.status}">${ENQ_ST[q.status]}</span></div>`).join('') : '<p class="empty">No enquiries here.</p>'}</div>`);
+      <div class="card">${list.length ? list.map(q => `<div class="aprow enq-row ${q.status === 'new' ? 'is-new' : ''}" data-enq="${esc(q.id)}" tabindex="0" role="button"><span class="av">${esc(initials(q.name || q.company || q.email))}</span><span class="ap-t"><b>${esc(q.name || q.email || 'Website visitor')}${q.company ? ' · ' + esc(q.company) : ''}</b><small>${ENQ_KIND[q.kind]} · ${new Date(q.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${q.assigned_to ? ' · ' + esc(nameOf(q.assigned_to)) : ''}</small>${q.kind === 'event' ? `<span class="enq-tags">${[q.details?.event_title, q.details?.job_title, q.details?.city, q.details?.audience, Number(q.details?.guests) > 1 ? '+1 guest' : ''].filter(Boolean).map(v => `<em>${esc(v)}</em>`).join('')}</span>` : ''}${q.kind === 'brief' ? `<span class="enq-tags">${['Type of space', 'Location', 'Size', 'Budget', 'Start'].map(k => q.details?.[k]).filter(Boolean).map(v => `<em>${esc(v)}</em>`).join('')}</span>` : ''}${q.message ? `<span class="enq-msg">${esc(q.message.slice(0, 160))}${q.message.length > 160 ? '…' : ''}</span>` : ''}</span><span class="enq-st enq-${q.status}">${ENQ_ST[q.status]}</span></div>`).join('') : '<p class="empty">No enquiries here.</p>'}</div>`);
     $$('[data-es]').forEach(b => b.onclick = () => { S.enqSt = b.dataset.es; renderEnquiries(); });
     $('#enqKind').onchange = e => { S.enqKind = e.target.value; if (S.enqKind === 'newsletter') S.enqSt = 'all'; renderEnquiries(); };
     let qt; $('#enqQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.enqQ = e.target.value; renderEnquiries(); const i = $('#enqQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -1247,7 +1288,7 @@
 
   /* ---------- website content (CMS) ---------- */
   const SITE = (window.JCI_PORTAL && window.JCI_PORTAL.SITE_URL) || '..';
-  const CMS_T = { articles: 'cms_articles', projects: 'cms_projects', jobs: 'cms_jobs', press: 'cms_press', testi: 'cms_testimonials' };
+  const CMS_T = { articles: 'cms_articles', projects: 'cms_projects', services: 'cms_services', jobs: 'cms_jobs', press: 'cms_press', testi: 'cms_testimonials' };
   const BLOCKS = [['p', 'Paragraph'], ['h3', 'Heading'], ['quote', 'Quote'], ['pull', 'Pull quote'], ['callout', 'Callout box'], ['ul', 'Bullet list'], ['img', 'Image'], ['stats', 'Statistics'], ['offers', 'Offer cards'], ['close', 'Closing line']];
   const slugify = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'item-' + Date.now();
   const imgUrl = k => !k ? '' : /^(https?:|data:|\/)/.test(k) ? k : `${SITE}/assets/img/${k}.jpg`;
@@ -1273,18 +1314,18 @@
     if (S.cmsTab === 'site') {
       if (!S.cmsSite) await loadSite();
       main(`<div class="head"><div><h1>Website content</h1><p class="sub">Edit what appears on jamescubittinteriors.com. Changes show on the website straight away.</p></div></div>
-        <div class="seg">${[['articles', 'Articles'], ['projects', 'Projects'], ['jobs', 'Careers'], ['press', 'Press'], ['testi', 'Testimonials'], ['site', 'Site settings']].map(([k, l]) => `<button data-ct="${k}" class="${S.cmsTab === k ? 'on' : ''}">${l}${k !== 'site' ? ` <em class="soft">${(S.cms[k] || []).length}</em>` : ''}</button>`).join('')}</div><div id="siteBox" style="margin-top:14px"></div>`);
+        <div class="seg">${[['articles', 'Articles'], ['projects', 'Projects'], ['services', 'Services'], ['jobs', 'Careers'], ['press', 'Press'], ['testi', 'Testimonials'], ['site', 'Site settings']].map(([k, l]) => `<button data-ct="${k}" class="${S.cmsTab === k ? 'on' : ''}">${l}${k !== 'site' ? ` <em class="soft">${(S.cms[k] || []).length}</em>` : ''}</button>`).join('')}</div><div id="siteBox" style="margin-top:14px"></div>`);
       $$('[data-ct]').forEach(b => b.onclick = () => { S.cmsTab = b.dataset.ct; renderCMS(); });
       return renderSiteSettings($('#siteBox'));
     }
     const tab = S.cmsTab, L = S.cms[tab] || [];
-    const meta = { articles: ['Articles', 'Blog posts, thought leadership and research on the Research & Insights pages.', 'New article'], projects: ['Projects', 'The portfolio on the Projects page and the home page.', 'New project'], jobs: ['Careers', 'Open and closed roles on the Careers page.', 'New role'], press: ['Press', 'Press coverage on the Press page and the Insights Press tab.', 'Add press item'], testi: ['Testimonials', 'Client quotes in “What people are saying”.', 'Add testimonial'] }[tab];
-    const row = x => { const title = { articles: x.title, projects: x.name, jobs: x.title, press: x.title, testi: '“' + (x.quote || '').slice(0, 90) + (x.quote?.length > 90 ? '…”' : '”') }[tab];
-      const sub = { articles: [x.series, x.edition, x.author?.name, x.external_url ? 'External link' : ''], projects: [x.sector, x.location, x.year, x.home_feature ? 'On home page' : ''], jobs: [x.dept, x.location, x.closed ? 'Closed' : 'Open'], press: [x.source], testi: [x.name, x.company] }[tab].filter(Boolean).join(' · ');
-      const img = tab === 'articles' || tab === 'projects' ? thumb(x.hero) : '';
+    const meta = { articles: ['Articles', 'Blog posts, thought leadership and research on the Research & Insights pages.', 'New article'], projects: ['Projects', 'The portfolio on the Projects page and the home page.', 'New project'], services: ['Services', 'The service cards on the home page (the first four, in one row) and the full list on the Services page.', 'New service'], jobs: ['Careers', 'Open and closed roles on the Careers page.', 'New role'], press: ['Press', 'Press coverage on the Press page and the Insights Press tab.', 'Add press item'], testi: ['Testimonials', 'Client quotes in “What people are saying”.', 'Add testimonial'] }[tab];
+    const row = x => { const title = { articles: x.title, projects: x.name, services: x.name, jobs: x.title, press: x.title, testi: '“' + (x.quote || '').slice(0, 90) + (x.quote?.length > 90 ? '…”' : '”') }[tab];
+      const sub = { articles: [x.series, x.edition, x.author?.name, x.external_url ? 'External link' : ''], projects: [x.sector, x.location, x.year, x.home_feature ? 'On home page' : ''], services: [(S.cms.services || []).filter(y => y.published).indexOf(x) > -1 && (S.cms.services || []).filter(y => y.published).indexOf(x) < 4 ? 'On home page' : '', (x.items || []).join(', ')], jobs: [x.dept, x.location, x.closed ? 'Closed' : 'Open'], press: [x.source], testi: [x.name, x.company] }[tab].filter(Boolean).join(' · ');
+      const img = tab === 'articles' || tab === 'projects' ? thumb(x.hero) : tab === 'services' ? thumb(x.img) : '';
       return `<div class="cms-row ${x.published ? '' : 'draft'}">${img}<span class="ap-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pub ${x.published ? 'on' : ''}">${x.published ? 'Published' : 'Draft'}</span><span class="ap-act"><button class="icon" data-up="${esc(x.id)}" aria-label="Move up">↑</button><button class="icon" data-down="${esc(x.id)}" aria-label="Move down">↓</button><button class="btn ghost sm" data-pubt="${esc(x.id)}">${x.published ? 'Unpublish' : 'Publish'}</button><button class="btn sm" data-cedit="${esc(x.id)}">Edit</button></span></div>`; };
     main(`<div class="head"><div><h1>Website content</h1><p class="sub">Edit what appears on jamescubittinteriors.com. Changes to published items show on the website straight away.</p></div><button class="btn red" id="cmsNew">${meta[2]}</button></div>
-      <div class="seg">${[['articles', 'Articles'], ['projects', 'Projects'], ['jobs', 'Careers'], ['press', 'Press'], ['testi', 'Testimonials'], ['site', 'Site settings']].map(([k, l]) => `<button data-ct="${k}" class="${tab === k ? 'on' : ''}">${l}${k !== 'site' ? ` <em class="soft">${(S.cms[k] || []).length}</em>` : ''}</button>`).join('')}</div>
+      <div class="seg">${[['articles', 'Articles'], ['projects', 'Projects'], ['services', 'Services'], ['jobs', 'Careers'], ['press', 'Press'], ['testi', 'Testimonials'], ['site', 'Site settings']].map(([k, l]) => `<button data-ct="${k}" class="${tab === k ? 'on' : ''}">${l}${k !== 'site' ? ` <em class="soft">${(S.cms[k] || []).length}</em>` : ''}</button>`).join('')}</div>
       <div class="card" style="margin-top:14px"><p class="sub" style="margin-bottom:8px">${meta[1]} The order here is the order on the website${tab === 'articles' ? ', and the first article is featured' : ''}.</p>${L.length ? L.map(row).join('') : `<p class="empty">Nothing here yet. Use “${meta[2]}”, or run the content import from the setup guide.</p>`}</div>`);
     $$('[data-ct]').forEach(b => b.onclick = () => { S.cmsTab = b.dataset.ct; renderCMS(); });
     $('#cmsNew').onclick = () => cmsEdit(tab, null);
@@ -1364,6 +1405,14 @@
         <label class="c6">Summary<textarea name="summary" rows="2">${esc(j.summary)}</textarea></label>
         <label class="c6">Job description — start each section with “## ”, and each bullet with “- ”<textarea name="sections" rows="12">${esc(sectionsToText(j.sections))}</textarea></label>
         <label class="bill c3"><input type="checkbox" name="closed" ${j.closed ? 'checked' : ''}>Closed (no longer accepting applications)</label><label class="bill c3"><input type="checkbox" name="published" ${j.published ? 'checked' : ''}>Published</label>`;
+    } else if (tab === 'services') {
+      const v = x || { name: '', img: '', text: '', items: [], published: true };
+      body = `<label class="c6">Service name<input name="name" required maxlength="120" value="${esc(v.name)}" placeholder="e.g. Lighting design"></label>
+        ${imgField('img', v.img, 'services', 'Photo')}
+        <label class="c6">Description<textarea name="text" rows="3" maxlength="600">${esc(v.text)}</textarea></label>
+        <label class="c6">What’s included (one per line, optional)<textarea name="items" rows="4" placeholder="Research&#10;Programming and conceptualisation">${esc((v.items || []).join('\n'))}</textarea></label>
+        <p class="c6 sub" style="font-size:12.5px;margin:0">The first four published services, in the order on this list, show on the home page.</p>
+        <label class="bill c6"><input type="checkbox" name="published" ${v.published ? 'checked' : ''}>Published</label>`;
     } else if (tab === 'press') {
       const pr = x || { source: '', title: '', url: '', published: true };
       body = `<label class="c2">Publication<input name="source" required value="${esc(pr.source)}" placeholder="e.g. BusinessDay"></label><label class="c4">Headline<input name="title" required value="${esc(pr.title)}"></label><label class="c6">Link<input name="url" type="url" required value="${esc(pr.url)}" placeholder="https://"></label><label class="bill c6"><input type="checkbox" name="published" ${pr.published ? 'checked' : ''}>Published</label>`;
@@ -1371,7 +1420,7 @@
       const t = x || { quote: '', name: '', company: '', published: true };
       body = `<label class="c6">Quote<textarea name="quote" rows="4" required>${esc(t.quote)}</textarea></label><label class="c3">Name<input name="name" required value="${esc(t.name)}"></label><label class="c3">Company<input name="company" value="${esc(t.company)}"></label><label class="bill c6"><input type="checkbox" name="published" ${t.published ? 'checked' : ''}>Published</label>`;
     }
-    f.innerHTML = `<div class="c6 job-h"><h2 style="margin:0">${x ? 'Edit' : 'New'} ${{ articles: 'article', projects: 'project', jobs: 'role', press: 'press item', testi: 'testimonial' }[tab]}</h2>${x ? `<span class="pub ${x.published ? 'on' : ''}">${x.published ? 'Published' : 'Draft'}</span>` : ''}</div>${body}
+    f.innerHTML = `<div class="c6 job-h"><h2 style="margin:0">${x ? 'Edit' : 'New'} ${{ articles: 'article', projects: 'project', services: 'service', jobs: 'role', press: 'press item', testi: 'testimonial' }[tab]}</h2>${x ? `<span class="pub ${x.published ? 'on' : ''}">${x.published ? 'Published' : 'Draft'}</span>` : ''}</div>${body}
       <div class="c6 dlg-actions">${x ? '<button class="btn ghost" value="delete" formnovalidate>Delete</button>' : ''}${x && x.slug && x.published && ['articles', 'projects', 'jobs'].includes(tab) ? `<a class="btn ghost" target="_blank" rel="noopener" href="${SITE}/#/${{ articles: 'insights', projects: 'work', jobs: 'careers' }[tab]}/${esc(x.slug)}">View on website ↗</a>` : ''}<button class="btn ghost" value="cancel" formnovalidate>Close</button><button class="btn red" value="save">Save</button></div>`;
     dlg.classList.add('wide'); dlg.showModal(); dlg.addEventListener('close', () => dlg.classList.remove('wide'), { once: true });
     if (tab === 'articles') renderBlocks($('#blocks'), (x?.body?.length ? x.body : [['p', '']]).map(b => [...b]));
@@ -1394,9 +1443,11 @@
         row = { title: g('title'), slug: slugify(g('slug') || g('title')), standfirst: g('standfirst'), series: g('series'), edition: g('edition'), topic: g('topic'), cats: d.getAll('cats').length ? d.getAll('cats') : ['blog'], author: { ...(x?.author || {}), name: g('au_name'), role: g('au_role'), img: g('au_img'), bio: g('au_bio') ? g('au_bio').split('\n').filter(Boolean) : [] }, hero: g('hero'), hero_alt: g('hero_alt'), body: blocks, cta: g('cta'), cta_href: g('cta_href'), cta_label: g('cta_label'), external_url: g('external_url'), published: pub };
       } else if (tab === 'projects') row = { name: g('name'), slug: slugify(g('slug') || g('name')), client: g('client'), sector: g('sector'), location: g('location'), year: g('year'), duration: g('duration'), service: g('service'), tag: g('tag'), hero: g('hero'), gallery, paragraphs: g('paragraphs').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean), video: x && x.video === 'IFFV' ? 'IFFV' : g('video'), leed: d.get('leed') === 'on', home_feature: d.get('home_feature') === 'on', published: pub };
       else if (tab === 'jobs') row = { title: g('title'), slug: slugify(g('slug') || g('title')), dept: g('dept'), reports: g('reports'), location: g('location'), type: g('type'), summary: g('summary'), sections: textToSections(g('sections')), closed: d.get('closed') === 'on', published: pub };
+      else if (tab === 'services') row = { name: g('name'), img: g('img'), text: g('text'), items: g('items').split('\n').map(t => t.trim()).filter(Boolean), published: pub };
       else if (tab === 'press') row = { source: g('source'), title: g('title'), url: g('url'), published: pub };
       else row = { quote: g('quote'), name: g('name'), company: g('company'), published: pub };
       if (tab === 'projects' && !row.hero) return toast('Add a cover photo');
+      if (tab === 'services' && !row.img) return toast('Add a photo for the service');
       if (!x) row.sort = ((S.cms[tab] || []).reduce((m, y) => Math.max(m, y.sort || 0), 0)) + 10;
       if (!x && tab === 'articles') row.sort = -10;
       const { error } = x ? await S.sb.from(CMS_T[tab]).update(row).eq('id', x.id) : await S.sb.from(CMS_T[tab]).insert(row);
@@ -1490,7 +1541,7 @@
         <p class="c4 sub" style="font-size:12px">At least 10 characters. A short phrase is easier to remember and harder to guess.</p>
         <div class="c2" style="display:flex;justify-content:flex-end"><button class="btn">Change password</button></div><p class="c6 form-msg" id="pwMsg" role="alert"></p></form>
       <div class="grid g2" style="margin-top:14px">
-        <div class="card"><h2>Signed-in devices</h2><p class="sub" style="margin-bottom:12px">Lost a phone or used a shared computer? Sign out everywhere except this device.</p><button class="btn ghost" id="soOthers">Sign out other devices</button>
+        <div class="card"><h2>Signed-in devices</h2><p class="sub" style="margin-bottom:12px">Lost a phone or used a shared computer? Sign out everywhere except this device.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="soOthers">Sign out other devices</button><button class="btn red" id="soHere">Sign out of this device</button></div>
           <p class="sub" style="margin-top:14px;font-size:13px">Two-step login: <b>${S.mfaOn ? 'on' : 'off'}</b> · <button class="link" id="goSec" style="margin:0">Manage</button></p></div>
         <div class="card"><h2>Your data</h2><p class="sub" style="margin-bottom:12px">Download a copy of everything the portal holds about you: your profile, time, timesheets, time off, expenses and schedule.</p><button class="btn ghost" id="myData">Download my data</button>
           <p class="sub" style="margin-top:14px;font-size:13px">To correct or delete your data, contact an admin. See how we handle personal data in our <a href="../#/privacy" target="_blank" rel="noopener">privacy notice</a>.</p></div>
@@ -1507,6 +1558,7 @@
       const { error } = await S.sb.auth.updateUser({ password: f.get('p1') }); b.disabled = false;
       if (error) return msg.textContent = /reauth|recent|aal/i.test(error.message) ? 'For security, sign out and back in, then try again.' : error.message;
       e.target.reset(); toast('Password changed'); };
+    $('#soHere').onclick = () => signOutNow();
     $('#soOthers').onclick = async () => { if (!confirm('Sign out of the portal on all your other devices?')) return; const { error } = await S.sb.auth.signOut({ scope: 'others' }); toast(error ? 'That didn’t work. Try again.' : 'Signed out of your other devices'); };
     $('#goSec').onclick = () => go('security');
     $('#myData').onclick = async e => {
@@ -1521,7 +1573,7 @@
   }
 
   /* ---------- admin data tools ---------- */
-  const DATA_TABLES = [['profiles', 'People'], ['projects', 'Projects'], ['time_entries', 'Time entries'], ['timesheets', 'Timesheets'], ['timers', 'Running timers'], ['leave_types', 'Leave types'], ['leave_allowances', 'Leave allowances'], ['leave_requests', 'Time off requests'], ['holidays', 'Public holidays'], ['expenses', 'Expenses'], ['member_rates', 'Hourly rates'], ['project_task_rates', 'Activity rates'], ['assignments', 'Schedule'], ['invoices', 'Invoices'], ['invoice_items', 'Invoice lines'], ['recurring_invoices', 'Recurring invoices'], ['jobs', 'Jobs and pipeline'], ['job_updates', 'Job history'], ['suppliers', 'Suppliers'], ['bills', 'Supplier bills'], ['bill_payments', 'Bill payments'], ['enquiries', 'Enquiries'], ['cms_articles', 'Website articles'], ['cms_projects', 'Website projects'], ['cms_jobs', 'Website careers'], ['cms_press', 'Website press'], ['cms_testimonials', 'Website testimonials'], ['settings', 'Workspace settings']];
+  const DATA_TABLES = [['profiles', 'People'], ['projects', 'Projects'], ['time_entries', 'Time entries'], ['timesheets', 'Timesheets'], ['timers', 'Running timers'], ['leave_types', 'Leave types'], ['leave_allowances', 'Leave allowances'], ['leave_requests', 'Time off requests'], ['holidays', 'Public holidays'], ['expenses', 'Expenses'], ['member_rates', 'Hourly rates'], ['project_task_rates', 'Activity rates'], ['assignments', 'Schedule'], ['invoices', 'Invoices'], ['invoice_items', 'Invoice lines'], ['recurring_invoices', 'Recurring invoices'], ['jobs', 'Jobs and pipeline'], ['job_updates', 'Job history'], ['events', 'Events'], ['suppliers', 'Suppliers'], ['bills', 'Supplier bills'], ['bill_payments', 'Bill payments'], ['enquiries', 'Enquiries'], ['cms_articles', 'Website articles'], ['cms_projects', 'Website projects'], ['cms_services', 'Website services'], ['cms_jobs', 'Website careers'], ['cms_press', 'Website press'], ['cms_testimonials', 'Website testimonials'], ['settings', 'Workspace settings']];
   const IMPORTS = {
     staff: { label: 'Staff (sends invitations)', cols: ['Full name', 'Email', 'Role'], example: [['Ada Okafor', 'ada@jamescubittinteriors.com', 'Staff']] },
     projects: { label: 'Projects', cols: ['Job ID', 'Project name', 'Client', 'Billable rate', 'Budget type', 'Budget', 'Estimate hours'], example: [['J020', 'Head office refresh', 'Client name', '25000', 'Hours', '120', '100']] },
@@ -1627,7 +1679,7 @@
     const ps = S.projects.filter(p => !p.archived);
     if (!S.hubPid || !ps.some(p => p.id === S.hubPid)) S.hubPid = ps[0]?.id || null;
     if (!S.hubPid) return main('<div class="notice"><h1>Project hub</h1><p class="sub">Add a project first, then plan its stages and tasks here.</p></div>');
-    if (!S.hub || S.hub.pid !== S.hubPid) { main('<div class="notice"><p class="sub">Loading…</p></div>'); await loadHub(S.hubPid); }
+    if (!S.hub || S.hub.pid !== S.hubPid) { main('<div class="jcl" role="status" aria-label="Loading"><div class="jcl-cube-wrap"><div class="jcl-cube"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="jcl-shadow"></div></div></div>'); await loadHub(S.hubPid); }
     const H = S.hub, p = proj(H.pid), open = H.tasks.filter(t => t.status !== 'done'), done = H.tasks.length - open.length;
     const late = open.filter(t => t.due_date && t.due_date < tToday()).length, nextM = H.miles.find(m => !m.done);
     const stageNow = H.stages.find(s => s.status === 'in_progress');
@@ -1746,17 +1798,17 @@
   }
 
   /* ---------- website site settings ---------- */
-  const SEO_PAGES = [['home', 'Home', 'James Cubitt Interiors — Commercial interior architects', 'Commercial interior architects in Lagos, Nigeria, improving wellbeing through interior design for workplaces, hospitality, retail and homes across West Africa.'],
-    ['about', 'About', 'About — James Cubitt Interiors', 'About James Cubitt Interiors: commercial interior architects in Lagos, part of the James Cubitt group with over 60 years of West African design experience.'],
-    ['services', 'Services', 'Services — James Cubitt Interiors', 'Interior design, workplace strategy, FF&E sourcing and procurement, wellness assessment, 3D visualisation and lighting design for commercial spaces in Nigeria.'],
-    ['work', 'Projects', 'Projects — James Cubitt Interiors', 'Portfolio of office, headquarters, banking, retail and hospitality interiors by James Cubitt Interiors across Nigeria, Ghana and Côte d’Ivoire.'],
-    ['insights', 'Research & Insights', 'Research & Insights — James Cubitt Interiors', 'Insights on workplace design, well-being and interior architecture from the James Cubitt Interiors team.'],
-    ['careers', 'Careers', 'Careers — James Cubitt Interiors', 'Join James Cubitt Interiors: a team of designers, architects and strategists creating timeless design that improves people’s lives.'],
-    ['contact', 'Contact', 'Contact — James Cubitt Interiors', 'Contact James Cubitt Interiors, 8th Floor, Leadway Marble House, Lagos. Email info@jamescubittinteriors.com or call +234 704 577 1218.'],
+  const SEO_PAGES = [['home', 'Home', 'James Cubitt Interiors | Interior Architects in Lagos, Nigeria', 'Interior architects in Lagos, Nigeria, designing offices, headquarters, hospitality and homes across West Africa that improve wellbeing and performance.'],
+    ['about', 'About', 'About JCI | Interior Architects in Lagos, Nigeria', 'About James Cubitt Interiors: interior architects in Lagos, part of the James Cubitt group with over 60 years of West African design experience.'],
+    ['services', 'Services', 'Interior Design Services in Lagos | James Cubitt Interiors', 'Interior design, workplace strategy, FF&E sourcing and procurement, wellness assessment, 3D visualisation and lighting design for commercial spaces in Nigeria.'],
+    ['work', 'Projects', 'Interior Design Projects in Nigeria and Ghana | JCI', 'Portfolio of office, headquarters, banking, retail and hospitality interiors by James Cubitt Interiors across Nigeria, Ghana and Côte d’Ivoire.'],
+    ['insights', 'Research & Insights', 'Research and Insights on Interior Design | JCI', 'Insights on workplace design, well-being and interior architecture from the James Cubitt Interiors team.'],
+    ['careers', 'Careers', 'Careers at James Cubitt Interiors | Lagos, Nigeria', 'Join James Cubitt Interiors: a team of designers, architects and strategists creating timeless design that improves people’s lives.'],
+    ['contact', 'Contact', 'Contact James Cubitt Interiors | Interior Architects, Lagos', 'Contact James Cubitt Interiors, 8th Floor, Leadway Marble House, Lagos. Email info@jamescubittinteriors.com or call +234 704 577 1218.'],
     ['start', 'Start a project', 'Start a project — James Cubitt Interiors', 'Start a project with James Cubitt Interiors: answer a few quick questions about your space and our team will be in touch within two working days.'],
-    ['partner', 'Partner with us', 'Partner with us — James Cubitt Interiors', 'Partner with James Cubitt Interiors: register as a furniture, lighting, finishes or fit-out supplier for commercial interior projects in Nigeria and West Africa.'],
-    ['recognition', 'Press', 'Press — James Cubitt Interiors', 'Press coverage of James Cubitt Interiors in BusinessDay, THISDAY and The Guardian Nigeria.'],
-    ['privacy', 'Privacy and cookies', 'Privacy and cookies — James Cubitt Interiors', 'Privacy and cookies at James Cubitt Interiors: what personal data we collect, why, who we share it with, how long we keep it and your rights under the Nigeria Data Protection Act.']];
+    ['partner', 'Partner with us', 'Partner with JCI | Suppliers, Contractors and Makers', 'Partner with James Cubitt Interiors: register as a furniture, lighting, finishes or fit-out supplier for commercial interior projects in Nigeria and West Africa.'],
+    ['recognition', 'Press', 'Press and Awards | James Cubitt Interiors', 'Press coverage of James Cubitt Interiors in BusinessDay, THISDAY and The Guardian Nigeria.'],
+    ['privacy', 'Privacy and cookies', 'Privacy and Cookies | James Cubitt Interiors', 'Privacy and cookies at James Cubitt Interiors: what personal data we collect, why, who we share it with, how long we keep it and your rights under the Nigeria Data Protection Act.']];
   const SOCIALS = [['facebook', 'Facebook'], ['x', 'X (Twitter)'], ['linkedin', 'LinkedIn'], ['youtube', 'YouTube'], ['instagram', 'Instagram']];
   async function loadSite(){ const { data } = await S.sb.from('cms_site').select('*').eq('id', 1).maybeSingle(); S.cmsSite = data || { email: '', phone: '', address: '', social: {}, seo: {}, announcement: { enabled: false } }; }
   function renderSiteSettings(box){
@@ -1805,7 +1857,6 @@
 
   /* ---------- payables: suppliers and bills ---------- */
   const BILL_ST = { awaiting_approval: ['Awaiting approval', '#a16207'], approved: ['To pay', '#0369a1'], part_paid: ['Part paid', '#b45309'], paid: ['Paid', '#15803d'], void: ['Void', '#64748b'] };
-  const BILL_CATS = ['Materials and finishes', 'Furniture and FF&E', 'Lighting', 'Subcontractor', 'Consultant', 'Transport and logistics', 'Printing and samples', 'Rent and utilities', 'Software and subscriptions', 'Office and admin', 'Other'];
   const billOverdue = b => ['approved', 'part_paid'].includes(b.status) && b.due_date < dkey(new Date());
   const billSt = b => billOverdue(b) ? `<span class="pst" style="--c:#E3232B">Overdue</span>` : `<span class="pst" style="--c:${(BILL_ST[b.status] || BILL_ST.awaiting_approval)[1]}">${(BILL_ST[b.status] || BILL_ST.awaiting_approval)[0]}</span>`;
   const bCur = b => b.currency || baseCur();
@@ -1835,7 +1886,7 @@
     const v = x || { name: '', category: '', contact_name: '', email: '', phone: '', address: '', tax_id: '', bank_details: '', currency: '', payment_terms: 30, notes: '', active: true };
     $('#editForm').innerHTML = `<div class="c6"><h2>${x ? 'Edit supplier' : 'New supplier'}</h2></div>
       <label class="c3">Supplier name<input name="name" required maxlength="160" value="${esc(v.name)}"></label>
-      <label class="c3">Category<input name="category" maxlength="80" value="${esc(v.category)}" list="supCats" placeholder="e.g. Furniture"><datalist id="supCats">${BILL_CATS.map(c => `<option>${c}</option>`).join('')}</datalist></label>
+      <label class="c3">Category<input name="category" maxlength="80" value="${esc(v.category)}" list="supCats" placeholder="e.g. Furniture"><datalist id="supCats">${listOn('bill').map(c => `<option>${esc(c)}</option>`).join('')}</datalist></label>
       <label class="c2">Contact person<input name="contact_name" maxlength="120" value="${esc(v.contact_name)}"></label>
       <label class="c2">Email<input type="email" name="email" maxlength="200" value="${esc(v.email)}"></label>
       <label class="c2">Phone<input name="phone" maxlength="40" value="${esc(v.phone)}"></label>
@@ -1855,12 +1906,12 @@
   }
   function editBill(b, supId){
     const sup0 = (S.suppliers || []).find(x => x.id === (b ? b.supplier_id : supId)), terms = sup0 ? sup0.payment_terms : 30;
-    const v = b || { supplier_id: supId || '', project_id: '', reference: '', description: '', category: BILL_CATS[0], issue_date: dkey(new Date()), due_date: dkey(addDays(new Date(), terms)), currency: sup0?.currency || '', subtotal: '', tax_rate: 7.5, wht_rate: 0 };
+    const v = b || { supplier_id: supId || '', project_id: '', reference: '', description: '', category: listOn('bill')[0] || 'Other', issue_date: dkey(new Date()), due_date: dkey(addDays(new Date(), terms)), currency: sup0?.currency || '', subtotal: '', tax_rate: 7.5, wht_rate: 0 };
     $('#editForm').innerHTML = `<div class="c6"><h2>${b ? 'Edit bill' : 'New supplier bill'}</h2><p class="sub">${b ? '' : 'Enter the bill as received. It waits for approval before it can be paid.'}</p></div>
       <label class="c3">Supplier<select name="supplier_id" required><option value="">Select supplier</option>${S.suppliers.filter(x => x.active || x.id === v.supplier_id).map(x => `<option value="${esc(x.id)}" ${x.id === v.supplier_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="c3">Their invoice number<input name="reference" maxlength="80" value="${esc(v.reference)}"></label>
       <label class="c3">Project<select name="project_id"><option value="">Overheads (no project)</option>${S.projects.filter(p => !p.archived || p.id === v.project_id).map(p => `<option value="${esc(p.id)}" ${p.id === v.project_id ? 'selected' : ''}>${p.job_code ? esc(p.job_code) + ' · ' : p.status === 'pipeline' ? 'Proposal · ' : ''}${esc(p.name)}</option>`).join('')}</select></label>
-      <label class="c3">Category<select name="category">${BILL_CATS.map(c => `<option ${c === v.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label class="c3">Category<select name="category">${listOpts('bill', v.category)}</select></label>
       <label class="c6">Description<textarea name="description" rows="2" maxlength="2000" placeholder="What the bill is for">${esc(v.description)}</textarea></label>
       <label class="c2">Bill date<input type="date" name="issue_date" required value="${v.issue_date}"></label>
       <label class="c2">Due date<input type="date" name="due_date" required value="${v.due_date}"></label>
@@ -1962,6 +2013,339 @@
   }
   new MutationObserver(() => { document.querySelectorAll(CBX_SEL).forEach(enhanceSelect); }).observe(document.documentElement, { childList: true, subtree: true });
 
+  // “+ Add a new category…” in any category list (admins): add it to the workspace list and select it
+  document.addEventListener('focusin', e => { const t = e.target; if (t && t.tagName === 'SELECT') t.dataset.prev = t.value; });
+  document.addEventListener('change', async e => {
+    const sel = e.target; if (!sel || sel.tagName !== 'SELECT' || sel.value !== '__add') return;
+    const list = sel.selectedOptions[0].dataset.list, back = () => { sel.value = sel.dataset.prev && sel.dataset.prev !== '__add' ? sel.dataset.prev : sel.options[0].value; };
+    const name = (prompt('Name of the new category:') || '').trim().slice(0, list === 'time' ? 60 : 80);
+    if (!name) return back();
+    const col = list === 'time' ? 'time_categories' : LIST_COL[list];
+    const cur = list === 'time' ? catList().map(x => ({ ...x })) : listAll(list).map(x => ({ ...x }));
+    const ex = cur.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (ex && ex.active !== false) { sel.value = ex.name; return toast('That category already exists'); }
+    if (ex) ex.active = true; else cur.push(list === 'time' ? { name, billable: true, active: true } : { name, active: true });
+    const { error } = await S.sb.from('settings').update({ [col]: cur }).eq('id', 1);
+    if (error) { back(); return toast('Only admins can add categories'); }
+    S.settings[col] = cur;
+    const o = document.createElement('option'); o.textContent = ex ? ex.name : name; sel.insertBefore(o, sel.querySelector('option[value="__add"]')); sel.value = o.textContent;
+    sel.dispatchEvent(new Event('change', { bubbles: true })); toast(`Category “${o.textContent}” added`);
+  });
+
+  /* ---------- other category lists (Workspace settings) ---------- */
+  const LIST_LABEL = { expense: ['Expenses', 'What people choose when they claim an expense.'], bill: ['Bills and suppliers', 'Categories for supplier bills in Payables.'], sector: ['Pipeline sectors', 'Sectors for opportunities in Jobs and pipeline.'] };
+  function listsCardHtml(){
+    const k = S.listTab || 'expense', L = listAll(k);
+    return `<div class="card" id="listBox" style="margin-top:14px"><div class="head" style="margin-bottom:6px"><div><h2 style="margin:0">Other categories</h2><p class="sub" style="margin-top:4px">${LIST_LABEL[k][1]} Hidden categories stay on past records but can’t be picked. Leave types are managed in Team time off.</p></div></div>
+      <div class="seg" style="margin-bottom:10px">${Object.keys(LIST_LABEL).map(x => `<button type="button" data-ltab="${x}" class="${x === k ? 'on' : ''}">${LIST_LABEL[x][0]}</button>`).join('')}</div>
+      <div class="cat-list">${L.map((c, i) => `<div class="cat-row ${c.active === false ? 'off' : ''}" data-li="${i}"><input class="cat-n" value="${esc(c.name)}" maxlength="80" aria-label="Category name" data-orig="${esc(c.name)}"><label class="bill"><input type="checkbox" class="cat-a" ${c.active !== false ? 'checked' : ''}>Show</label><span class="cat-act"><button type="button" class="icon" data-lup="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button type="button" class="icon" data-ldown="${i}" aria-label="Move down" ${i < L.length - 1 ? '' : 'disabled'}>↓</button></span></div>`).join('')}</div>
+      <div class="f" style="margin-top:10px"><label class="c4">New category<input id="listNew" maxlength="80" placeholder="Type a name and press Add"></label><div class="c2" style="display:flex;gap:8px;align-items:flex-end;justify-content:flex-end"><button type="button" class="btn ghost" id="listAdd">Add</button><button type="button" class="btn red" id="listSave">Save</button></div></div></div>`;
+  }
+  function bindLists(){
+    const k = S.listTab || 'expense'; let L = listAll(k).map(x => ({ ...x }));
+    const read = () => $$('#listBox .cat-row').forEach(r => { const c = L[+r.dataset.li]; c.name = r.querySelector('.cat-n').value.trim(); c.active = r.querySelector('.cat-a').checked; });
+    const redraw = () => { const keep = S.settings[LIST_COL[k]]; S.settings[LIST_COL[k]] = L; $('#listBox').outerHTML = listsCardHtml(); S.settings[LIST_COL[k]] = keep; bindListsWith(); };
+    function bindListsWith(){
+      $$('[data-ltab]').forEach(b => b.onclick = () => { S.listTab = b.dataset.ltab; $('#listBox').outerHTML = listsCardHtml(); bindLists(); });
+      $$('[data-lup]').forEach(b => b.onclick = () => { read(); const i = +b.dataset.lup; [L[i - 1], L[i]] = [L[i], L[i - 1]]; redraw(); });
+      $$('[data-ldown]').forEach(b => b.onclick = () => { read(); const i = +b.dataset.ldown; [L[i + 1], L[i]] = [L[i], L[i + 1]]; redraw(); });
+      $('#listAdd').onclick = () => { read(); const n = $('#listNew').value.trim(); if (!n) return $('#listNew').focus(); if (L.some(c => c.name.toLowerCase() === n.toLowerCase())) return toast('That category already exists'); L.push({ name: n.slice(0, 80), active: true }); redraw(); $('#listNew').focus(); };
+      $('#listNew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#listAdd').click(); } };
+      $('#listSave').onclick = async () => {
+        read(); if (L.some(c => !c.name)) return toast('Every category needs a name');
+        const names = L.map(c => c.name.toLowerCase()); if (new Set(names).size !== names.length) return toast('Two categories have the same name');
+        if (!L.some(c => c.active !== false)) return toast('Keep at least one category showing');
+        const renames = $$('#listBox .cat-n').map(i => [i.dataset.orig, i.value.trim()]).filter(([a, b]) => a && b && a !== b);
+        const btn = $('#listSave'); btn.disabled = true;
+        for (const [a, n] of renames) { const { data, error } = await S.sb.rpc('rename_category', { p_list: k, p_old: a, p_new: n }); if (error) { btn.disabled = false; return toast(error.message || 'Couldn’t rename ' + a); } if (data) toast(`Renamed “${a}” to “${n}” on ${data} records`); }
+        const { error } = await S.sb.from('settings').update({ [LIST_COL[k]]: L }).eq('id', 1); btn.disabled = false;
+        if (error) return toast('Couldn’t save the categories'); S.settings[LIST_COL[k]] = L; toast(`${LIST_LABEL[k][0]} categories saved`); $('#listBox').outerHTML = listsCardHtml(); bindLists();
+      };
+    }
+    bindListsWith();
+  }
+
+  /* ---------- time categories (Workspace settings) ---------- */
+  function catCardHtml(){
+    const L = catList();
+    return `<div class="card" id="catBox" style="margin-top:14px"><div class="head" style="margin-bottom:6px"><div><h2 style="margin:0">Time categories</h2><p class="sub" style="margin-top:4px">What people choose when they track time. Billable sets whether new entries in that category are billable by default. Hidden categories stay on past entries and reports but can’t be picked.</p></div></div>
+      <div class="cat-list">${L.map((c, i) => `<div class="cat-row ${c.active === false ? 'off' : ''}" data-ci="${i}"><input class="cat-n" value="${esc(c.name)}" maxlength="60" aria-label="Category name" data-orig="${esc(c.name)}"><label class="bill"><input type="checkbox" class="cat-b" ${c.billable !== false ? 'checked' : ''}>Billable</label><label class="bill"><input type="checkbox" class="cat-a" ${c.active !== false ? 'checked' : ''}>Show</label><span class="cat-act"><button type="button" class="icon" data-cup="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button type="button" class="icon" data-cdown="${i}" aria-label="Move down" ${i < L.length - 1 ? '' : 'disabled'}>↓</button></span></div>`).join('')}</div>
+      <div class="f" style="margin-top:10px"><label class="c3">New category<input id="catNew" maxlength="60" placeholder="e.g. Site supervision, 3D visualisation"></label><label class="bill c1" style="align-self:end"><input type="checkbox" id="catNewB" checked>Billable</label><div class="c2" style="display:flex;gap:8px;align-items:flex-end;justify-content:flex-end"><button type="button" class="btn ghost" id="catAdd">Add</button><button type="button" class="btn red" id="catSave">Save categories</button></div></div></div>`;
+  }
+  function bindCats(){
+    let L = catList().map(c => ({ ...c }));
+    const read = () => { $$('.cat-row').forEach(r => { const c = L[+r.dataset.ci]; c.name = r.querySelector('.cat-n').value.trim(); c.billable = r.querySelector('.cat-b').checked; c.active = r.querySelector('.cat-a').checked; }); };
+    const redraw = () => { const box = $('#catBox'); const tmp = S.settings.time_categories; S.settings.time_categories = L; box.outerHTML = catCardHtml(); S.settings.time_categories = tmp; bindCatsWith(L); };
+    function bindCatsWith(list){ L = list;
+      $$('[data-cup]').forEach(b => b.onclick = () => { read(); const i = +b.dataset.cup; [L[i - 1], L[i]] = [L[i], L[i - 1]]; redraw(); });
+      $$('[data-cdown]').forEach(b => b.onclick = () => { read(); const i = +b.dataset.cdown; [L[i + 1], L[i]] = [L[i], L[i + 1]]; redraw(); });
+      $('#catAdd').onclick = () => { read(); const n = $('#catNew').value.trim(); if (!n) return $('#catNew').focus(); if (L.some(c => c.name.toLowerCase() === n.toLowerCase())) return toast('That category already exists'); L.push({ name: n.slice(0, 60), billable: $('#catNewB').checked, active: true }); redraw(); $('#catNew').focus(); };
+      $('#catNew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#catAdd').click(); } };
+      $('#catSave').onclick = async () => {
+        read(); if (L.some(c => !c.name)) return toast('Every category needs a name');
+        const names = L.map(c => c.name.toLowerCase()); if (new Set(names).size !== names.length) return toast('Two categories have the same name');
+        if (!L.some(c => c.active)) return toast('Keep at least one category showing');
+        const renames = $$('.cat-row').map(r => [r.querySelector('.cat-n').dataset.orig, r.querySelector('.cat-n').value.trim()]).filter(([a, b]) => a && b && a !== b);
+        const b = $('#catSave'); b.disabled = true;
+        for (const [a, n] of renames) { const { data, error } = await S.sb.rpc('rename_time_category', { p_old: a, p_new: n }); if (error) { b.disabled = false; return toast(error.message || 'Couldn’t rename ' + a); } if (data) toast(`Renamed “${a}” to “${n}” on ${data} past entries`); }
+        const { error } = await S.sb.from('settings').update({ time_categories: L }).eq('id', 1); b.disabled = false;
+        if (error) return toast('Couldn’t save the categories'); S.settings.time_categories = L; toast('Time categories saved'); renderSettings();
+      };
+    }
+    bindCatsWith(L);
+  }
+
+  /* ---------- Client feedback (post-project satisfaction form) ---------- */
+  const FBK_S2 = [["brief", "Understanding your brief", "JCI understood your needs, goals and budget from the start"], ["concept", "Design concept", "The design concept reflected your brand, lifestyle or vision"], ["presentations", "Presentations", "Drawings, renderings and samples made the design easy to understand and approve"], ["creativity", "Creativity and innovation", "JCI brought fresh ideas and practical solutions"], ["function", "Functionality", "The finished space works well for how it is used every day"], ["materials", "Materials and finishes", "Materials, finishes and furniture met your expectations"], ["communication", "Communication", "JCI kept you informed and responded promptly"], ["programme", "Programme", "The project was delivered on the agreed timeline"], ["budget", "Budget", "Costs were managed well, and changes were explained clearly"], ["quality", "Quality of work", "Workmanship and attention to detail met your expectations"], ["site", "Site conduct", "The site team was professional, safe, tidy and respectful"], ["handover", "Handover", "Handover was smooth, with defects fixed and documents, manuals and warranties provided"], ["aftercare", "Aftercare", "Any issues after handover were resolved promptly"]], FBK_S3 = {"Commercial": [["c1", "The workspace supports productivity, focus and collaboration"], ["c2", "The design reflects your brand and corporate identity"], ["c3", "Staff well-being was considered, such as light, acoustics and breakout spaces"], ["c4", "Disruption to your business during the works was kept to a minimum"], ["c5", "The layout allows for future growth or change"], ["c6", "Staff feedback on the new space has been positive"]], "Residential": [["r1", "The design reflects your personal taste and lifestyle"], ["r2", "Your home feels comfortable and practical for your family"], ["r3", "Storage and space were used well"], ["r4", "JCI respected your privacy and your home during work (if applicable)"], ["r5", "You were well guided on selections such as finishes, furniture and lighting"], ["r6", "The finished home matched what you were shown in the design"]], "Hospitality": [["h1", "The design creates the guest experience and atmosphere you wanted"], ["h2", "Materials and finishes are durable and easy to maintain for heavy use"], ["h3", "Back-of-house and service areas work efficiently for staff"], ["h4", "The design meets brand, operator or licensing standards"], ["h5", "The project was ready for your opening or reopening date"], ["h6", "Guest feedback on the new space has been positive"]]};
+  const FB_SITE = 'https://www.jamescubittinteriors.com/feedback/';
+  const fbNeeds = q => { const d = q.details || {}, o = q.office || {}; return !o.completed && (Number(d.nps) <= 6 || (d.average != null && d.average < 3.5) || !!d.outstanding || ['Dissatisfied', 'Very dissatisfied'].includes(d.overall)); };
+  async function renderFeedback(){
+    const { data } = await S.sb.from('enquiries').select('*').eq('kind', 'feedback').order('created_at', { ascending: false }); S.fb = data || [];
+    const L = S.fb, qq = (S.fbQ || '').trim().toLowerCase(), list = L.filter(q => !qq || [q.company, q.name, q.email, (q.details || {}).project, (q.details || {}).job].join(' ').toLowerCase().includes(qq));
+    const nps = L.map(q => Number((q.details || {}).nps)).filter(n => !isNaN(n)), prom = nps.filter(n => n >= 9).length, det = nps.filter(n => n <= 6).length;
+    const avgs = L.map(q => (q.details || {}).average).filter(v => v != null), avg = avgs.length ? (avgs.reduce((a, b) => a + b, 0) / avgs.length).toFixed(2) : '–';
+    const sat = L.filter(q => ['Satisfied', 'Very satisfied'].includes((q.details || {}).overall)).length, again = L.filter(q => (q.details || {}).again === 'Yes').length;
+    const pct = n => L.length ? Math.round(n / L.length * 100) + '%' : '–';
+    main(`<div class="head"><div><h1>Client feedback</h1><p class="sub">Post-project satisfaction forms from clients. Send the form when a project is handed over.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="fbXlsx">Download Excel</button><button class="btn red" id="fbSend">Send the form to a client</button></div></div>
+      <div class="grid g4">${kpi('Responses', L.length, L.filter(fbNeeds).length + ' need follow-up')}${kpi('Average rating', avg === '–' ? '–' : avg + ' / 5', 'sections 2 and 3')}${kpi('Recommendation score', nps.length ? Math.round((prom - det) / nps.length * 100) : '–', `${prom} promoters · ${det} detractors`)}${kpi('Satisfied overall', pct(sat), `${pct(again)} would work with JCI again`)}</div>
+      <div class="toolbar" style="margin-top:14px"><input type="search" id="fbQ" class="ev-q" placeholder="Search client, project or job number" value="${esc(S.fbQ || '')}"></div>
+      <div class="card" style="margin-top:10px">${list.length ? `<div class="scroll"><table class="sheet ev-t"><thead><tr><th style="text-align:left">Received</th><th style="text-align:left">Client and project</th><th style="text-align:left">Type</th><th>Average</th><th>Recommend</th><th style="text-align:left">Overall</th><th style="text-align:left">Follow-up</th><th></th></tr></thead><tbody>${list.map(q => { const d = q.details || {}, o = q.office || {}, n = Number(d.nps);
+        return `<tr><td style="text-align:left">${new Date(q.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</td><td style="text-align:left"><b style="font-weight:500">${esc(q.company)}</b><small class="sub" style="display:block">${esc(d.project || '')}${d.job ? ' · ' + esc(d.job) : ''} · ${esc(q.name)}</small></td><td style="text-align:left">${esc(d.type || '')}</td><td><b>${d.average ?? '–'}</b></td><td><span class="pst" style="--c:${n >= 9 ? '#15803d' : n >= 7 ? '#a16207' : 'var(--red)'}">${isNaN(n) ? '–' : n}</span></td><td style="text-align:left">${esc(d.overall || '')}</td><td style="text-align:left">${o.completed ? `<span class="pst" style="--c:#15803d">Done ${esc(o.completed)}</span>` : fbNeeds(q) ? '<span class="pst" style="--c:var(--red)">Needs follow-up</span>' : '<span class="sub">–</span>'}</td><td style="text-align:right"><button class="btn ghost sm" data-fbv="${esc(q.id)}">Open</button></td></tr>`; }).join('')}</tbody></table></div>` : `<p class="empty">${qq ? 'No feedback matches that search.' : 'No feedback yet. Use “Send the form to a client” when a project is handed over.'}</p>`}</div>`);
+    $('#fbQ').oninput = e => { S.fbQ = e.target.value; clearTimeout(S.fbQT); S.fbQT = setTimeout(() => renderFeedback().then(() => { const i = $('#fbQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }), 250); };
+    $$('[data-fbv]').forEach(b => b.onclick = () => fbOpen(S.fb.find(x => x.id === b.dataset.fbv)));
+    $('#fbSend').onclick = fbSendDlg; $('#fbXlsx').onclick = fbXlsx;
+  }
+  function fbOpen(q){
+    const d = q.details || {}, o = q.office || {}, R = d.ratings || {}, C = d.comments || {};
+    const rateRows = rows => rows.map(([k, t, x]) => `<tr><td style="text-align:left">${t ? `<b style="font-weight:600">${esc(t)}</b><br>` : ''}<span class="sub">${esc(x || t)}</span>${C[k] ? `<div style="margin-top:4px">“${esc(C[k])}”</div>` : ''}</td><td><b>${esc(String(R[k] ?? '–'))}</b></td></tr>`).join('');
+    const s3 = (FBK_S3[d.type] || []).map(([k, x]) => [k, '', x]);
+    const info = [['Client', q.company], ['Completed by', `${q.name}${d.role ? ', ' + d.role : ''}`], ['Email and phone', [q.email, q.phone].filter(Boolean).join(' · ')], ['Project', `${d.project || ''}${d.job ? ' (' + d.job + ')' : ''}`], ['Location', d.location], ['Type', d.type], ['Scope', (d.scope || []).join(', ')], ['Completion date', d.completed], ['JCI project lead', d.lead]].filter(r => r[1]);
+    $('#editForm').innerHTML = `<div class="c6"><h2>${esc(q.company)}: ${esc(d.project || 'feedback')}</h2><p class="sub">Received ${new Date(q.created_at).toLocaleString()} · average ${d.average ?? '–'} / 5 · recommend ${d.nps ?? '–'} / 10</p></div>
+      <div class="c6 fb-view"><h3>1. Client and project details</h3><table class="sheet">${info.map(([k, v]) => `<tr><td style="text-align:left;width:36%" class="sub">${esc(k)}</td><td style="text-align:left">${esc(v)}</td></tr>`).join('')}</table>
+      <h3>2. Service ratings</h3><table class="sheet">${rateRows(FBK_S2)}</table>
+      ${s3.length ? `<h3>3. ${esc(d.type)} questions</h3><table class="sheet">${rateRows(s3)}</table>` : ''}
+      <h3>4. Overall experience</h3><table class="sheet">${[['4.1 Overall satisfaction', d.overall], ['4.2 Likely to recommend (0–10)', d.nps], ['4.3 Work with JCI again', d.again], ['4.4 What we did best', d.best], ['4.5 What we could do better', d.better], ['4.6 Outstanding to follow up', d.outstanding]].map(([k, v]) => `<tr><td style="text-align:left;width:36%" class="sub">${esc(k)}</td><td style="text-align:left">${esc(String(v ?? '–'))}</td></tr>`).join('')}</table>
+      <h3>5. Testimonial and sign-off</h3><table class="sheet">${[['5.1 Quote feedback', d.quote], ['5.2 Photograph the project', d.photos], ['5.3 Act as a reference', d.reference], ['Signed', `${d.signed || ''} ${d.signed_on || ''}`]].map(([k, v]) => `<tr><td style="text-align:left;width:36%" class="sub">${esc(k)}</td><td style="text-align:left">${esc(String(v || '–'))}</td></tr>`).join('')}</table></div>
+      <div class="c6"><h3 style="margin-top:6px">For JCI office use</h3><p class="sub" style="font-size:12.5px">Date received ${new Date(q.created_at).toLocaleDateString()} · average rating (sections 2 and 3) ${d.average ?? '–'} · recommendation score ${d.nps ?? '–'}</p></div>
+      <label class="c2">Date form sent<input type="date" name="sent" value="${esc(o.sent || '')}"></label>
+      <label class="c2">Follow-up completed<input type="date" name="completed" value="${esc(o.completed || '')}"></label>
+      <label class="c2">Reviewed by<input name="reviewed" maxlength="120" value="${esc(o.reviewed || '')}" placeholder="Innovation and Customer Satisfaction Champion"></label>
+      <label class="c6">Follow-up actions and owner<textarea name="actions" rows="3" maxlength="2000">${esc(o.actions || '')}</textarea></label>
+      <div class="c6 dlg-actions">${(d.quote || '').startsWith('Yes') && d.best ? '<button type="button" class="btn ghost" id="fbTesti">Add to website testimonials</button>' : ''}<button class="btn ghost" value="cancel" formnovalidate>Close</button><button class="btn red" value="save">Save</button></div>`;
+    const dlg = $('#editDlg'), fm = $('#editForm'); dlg.showModal();
+    if ($('#fbTesti')) $('#fbTesti').onclick = async () => {
+      const named = d.quote === 'Yes, with my name and company';
+      const row = { quote: d.best, name: named ? q.name : 'Client', company: named ? q.company : (d.type ? d.type + ' client' : ''), published: false, sort: 0 };
+      const { error } = await S.sb.from('cms_testimonials').insert(row);
+      toast(error ? 'Couldn’t add it: you need Website content access' : 'Added to Website content > Testimonials as a draft. Publish it there.');
+    };
+    fm.onsubmit = async e => { if (e.submitter?.value !== 'save') return; e.preventDefault(); const f = new FormData(fm);
+      const office = { sent: f.get('sent') || '', completed: f.get('completed') || '', reviewed: String(f.get('reviewed') || '').trim(), actions: String(f.get('actions') || '').trim() };
+      const { error } = await S.sb.from('enquiries').update({ office, status: office.completed ? 'closed' : q.status }).eq('id', q.id);
+      if (error) return toast('Couldn’t save'); dlg.close(); toast('Saved'); renderFeedback(); };
+  }
+  function fbSendDlg(){
+    const P = (S.projects || []).filter(p => !p.archived || p.status === 'completed');
+    $('#editForm').innerHTML = `<div class="c6"><h2>Send the client satisfaction form</h2><p class="sub">Pick the project and we’ll make a link with the details filled in for the client.</p></div>
+      <label class="c6">Project<select name="project"><option value="">Choose a project…</option>${P.map(p => `<option value="${esc(p.id)}">${esc((p.job_code ? p.job_code + ' · ' : '') + p.name)}</option>`).join('')}</select></label>
+      <label class="c3">Client or company<input name="company" maxlength="160"></label><label class="c3">Project type<select name="type"><option value="">Let the client choose</option><option>Commercial</option><option>Residential</option><option>Hospitality</option></select></label>
+      <label class="c3">Client contact name<input name="to_name" maxlength="120"></label><label class="c3">Client email<input type="email" name="to_email" maxlength="200"></label>
+      <label class="c6">Link to send<input name="link" readonly></label>
+      <div class="c6 dlg-actions"><button type="button" class="btn ghost" id="fbCopy">Copy link</button><button type="button" class="btn ghost" id="fbMail">Open email</button><button class="btn red" value="cancel" formnovalidate>Done</button></div>`;
+    const dlg = $('#editDlg'), fm = $('#editForm'); dlg.showModal(); fm.onsubmit = null;
+    const make = () => { const p = (S.projects || []).find(x => x.id === fm.project.value) || {}; const u = new URL(FB_SITE);
+      const set = (k, v) => { if (v) u.searchParams.set(k, String(v).slice(0, 160)); };
+      set('company', fm.company.value || p.client); set('project', p.name); set('job', p.job_code); set('lead', p.team_lead); set('location', p.location); set('type', fm.type.value);
+      fm.link.value = u.toString(); return u.toString(); };
+    fm.project.onchange = () => { const p = (S.projects || []).find(x => x.id === fm.project.value) || {}; if (!fm.company.value && p.client) fm.company.value = p.client; make(); };
+    ['company', 'type'].forEach(n => fm[n].addEventListener('input', make)); fm.type.onchange = make; make();
+    $('#fbCopy').onclick = async () => { try { await navigator.clipboard.writeText(make()); toast('Link copied'); } catch (e) { fm.link.select(); document.execCommand('copy'); toast('Link copied'); } };
+    $('#fbMail').onclick = () => { const link = make(), nm = (fm.to_name.value || '').trim().split(/\s+/)[0];
+      const body = `Dear ${nm || 'Sir or Madam'},\n\nThank you for choosing James Cubitt Interiors. Now that your project is complete, we’d be grateful for your feedback on how we designed, delivered and looked after it. The form takes about 10 minutes:\n\n${link}\n\nYour answers are confidential and help us improve our service.\n\nKind regards,\n${S.me.full_name || 'James Cubitt Interiors'}\nJames Cubitt Interiors`;
+      const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(fm.to_email.value || '')}?subject=${encodeURIComponent('Your feedback on your project with James Cubitt Interiors')}&body=${encodeURIComponent(body)}`; a.target = '_blank'; a.rel = 'noopener'; a.click(); };
+  }
+  function fbXlsx(){
+    const rows = FBK_S2.map(r => r[0]), head = ['Received', 'Client', 'Completed by', 'Role', 'Email', 'Phone', 'Project', 'Job number', 'Location', 'Type', 'Scope', 'Completion date', 'JCI project lead', ...FBK_S2.map(r => r[1]), 'Type question 1', 'Type question 2', 'Type question 3', 'Type question 4', 'Type question 5', 'Type question 6', 'Average (2 and 3)', 'Overall', 'Recommend (0-10)', 'Work with JCI again', 'What we did best', 'What we could do better', 'Outstanding', 'Quote permission', 'Photo permission', 'Reference', 'Signed', 'Date form sent', 'Follow-up actions and owner', 'Follow-up completed', 'Reviewed by'];
+    const data = (S.fb || []).map(q => { const d = q.details || {}, o = q.office || {}, R = d.ratings || {}, t = (FBK_S3[d.type] || []).map(r => R[r[0]] ?? '');
+      return [new Date(q.created_at).toISOString().slice(0, 10), q.company, q.name, d.role, q.email, q.phone, d.project, d.job, d.location, d.type, (d.scope || []).join('; '), d.completed, d.lead, ...rows.map(k => R[k] ?? ''), ...t, ...Array(6 - t.length).fill(''), d.average ?? '', d.overall, d.nps ?? '', d.again, d.best, d.better, d.outstanding, d.quote, d.photos, d.reference, `${d.signed || ''} ${d.signed_on || ''}`.trim(), o.sent, o.actions, o.completed, o.reviewed].map(v => typeof v === 'number' ? v : String(v ?? '').replace(/^([=+\-@])/, "'$1")); });
+    const blob = makeXlsx([{ name: 'Client feedback', rows: [head, ...data], widths: head.map((h, i) => i < 13 ? 18 : i < 13 + rows.length ? 12 : 22) }]);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `JCI-client-feedback-${dkey(new Date())}.xlsx`; a.click(); toast('Excel file downloaded');
+  }
+
+  /* ---------- Design Exchange 2027 questionnaire ---------- */
+  const SV_Q = [['topics', 'Themes they want to explore'], ['formats', 'Preferred formats'], ['attend', 'How they’d attend'], ['involvement', 'Want to get involved']];
+  function surveyHtml(qq){
+    const all = S.evSurvey || [], list = all.filter(q => !qq || [q.name, q.company, q.email, (q.details || {}).audience].join(' ').toLowerCase().includes(qq));
+    if (!all.length) return `<div class="card" style="margin-top:10px"><p class="empty">No answers yet. Share the event page so people can tell you what they want to hear.</p></div>`;
+    const tally = key => { const m = {}; all.forEach(q => { const d = q.details || {}, v = key === 'involvement' ? d.involvement : (d.survey || {})[key]; (Array.isArray(v) ? v : v ? [v] : []).forEach(x => { m[x] = (m[x] || 0) + 1; }); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    const aud = {}; all.forEach(q => { const a = (q.details || {}).audience; if (a) aud[a] = (aud[a] || 0) + 1; });
+    const block = (title, rows) => rows.length ? `<div class="card sv-card"><h3>${esc(title)}</h3>${rows.map(([k, n]) => `<div class="sv-row"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.round(n / all.length * 100)}%"></i></span><b>${n}</b></div>`).join('')}</div>` : '';
+    const notify = all.filter(q => (q.details || {}).notify).length;
+    const wants = all.map(q => ((q.details || {}).survey || {}).speakers).filter(Boolean), extra = [];
+    const persp = list.filter(q => ((q.details || {}).survey || {}).question || q.message), onlyStar = !!S.svStar;
+    const shown = persp.filter(q => !onlyStar || (q.office || {}).panel);
+    const perspHtml = `<div class="card sv-persp" style="margin-top:12px"><div class="head" style="margin-bottom:8px"><div><h3 style="margin:0">Questions and perspectives for the panel</h3><p class="sub" style="margin-top:4px">In people’s own words. Star the ones to put to the speakers, then copy them into the speaker brief.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" id="svStar">${onlyStar ? 'Show all' : 'Starred only'} <em class="soft">${persp.filter(q => (q.office || {}).panel).length}</em></button><button class="btn ghost sm" id="svCopy">Copy ${onlyStar ? 'starred' : 'all'}</button></div></div>
+      ${shown.length ? `<ol class="sv-plist">${shown.map(q => { const d = q.details || {}, t = (d.survey || {}).question || q.message; return `<li class="${(q.office || {}).panel ? 'on' : ''}"><button class="sv-starb" data-svstar="${esc(q.id)}" aria-label="${(q.office || {}).panel ? 'Remove star' : 'Star for the panel'}" title="${(q.office || {}).panel ? 'Starred for the panel' : 'Star for the panel'}">${(q.office || {}).panel ? '★' : '☆'}</button><div><p>“${esc(t)}”</p><small>${esc(q.name)}${d.audience ? ' · ' + esc(d.audience) : ''}${q.company ? ' · ' + esc(q.company) : ''}${(d.survey || {}).topics && d.survey.topics.length ? ' · ' + esc(d.survey.topics.join(', ')) : ''}</small></div></li>`; }).join('')}</ol>` : `<p class="empty">${onlyStar ? 'Nothing starred yet.' : 'No perspectives yet.'}</p>`}</div>`;
+    return `<div class="grid g4" style="margin-top:12px">${kpi('Answers', all.length, 'from the website')}${kpi('Want to be told the date', notify, all.length ? Math.round(notify / all.length * 100) + '%' : '')}${kpi('Top theme', `<span style="display:block;font-size:19px;line-height:1.25;letter-spacing:-.01em">${esc((tally('topics')[0] || ['–'])[0])}</span>`, (tally('topics')[0] || [0, 0])[1] + ' votes')}${kpi('Want to get involved', all.filter(q => ((q.details || {}).involvement || []).length).length, 'speak, partner, exhibit or a project')}</div>
+      ${perspHtml}
+      <div class="sv-grid">${SV_Q.map(([k, t]) => block(t, tally(k))).join('')}${block('Who answered', Object.entries(aud).sort((a, b) => b[1] - a[1]))}
+        ${wants.length ? `<div class="card sv-card"><h3>Who they want to hear from</h3><ul class="sv-quotes">${wants.slice(0, 30).map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
+        ${extra.length ? `<div class="card sv-card"><h3>What else they’d like covered</h3><ul class="sv-quotes">${extra.slice(0, 30).map(q => `<li>“${esc(q.message)}” <small>${esc(q.name)}</small></li>`).join('')}</ul></div>` : ''}</div>
+      <div class="card" style="margin-top:12px"><h3 style="margin-bottom:8px">Responses</h3><div class="scroll"><table class="sheet ev-t"><thead><tr><th style="text-align:left">Person</th><th style="text-align:left">Contact</th><th style="text-align:left">Topics</th><th style="text-align:left">Get involved</th><th>Notify</th><th style="text-align:left">Date</th></tr></thead><tbody>${list.map(q => { const d = q.details || {}, sv = d.survey || {};
+        return `<tr><td style="text-align:left"><b style="font-weight:500">${esc(q.name)}</b><small class="sub" style="display:block">${esc([d.job_title, q.company].filter(Boolean).join(', '))}</small>${d.audience ? `<small class="ev-aud">${esc(d.audience)}</small>` : ''}</td><td style="text-align:left"><a href="mailto:${esc(q.email)}">${esc(q.email)}</a><small class="sub" style="display:block">${esc(q.phone || '')}</small></td><td style="text-align:left"><small>${esc((sv.topics || []).join(', '))}</small></td><td style="text-align:left"><small>${esc((d.involvement || []).join(', '))}</small></td><td>${d.notify ? '✓' : ''}</td><td style="text-align:left">${new Date(q.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+  }
+  function surveyRows(){
+    const j = a => (a || []).join('; ');
+    return (S.evSurvey || []).map(r => { const d = r.details || {}, sv = d.survey || {}; return [new Date(r.created_at).toISOString().slice(0, 16).replace('T', ' '), d.first_name || r.name, r.email, r.company, d.audience, d.notify ? 'Yes' : 'No', sv.question || r.message || '', (r.office || {}).panel ? 'Yes' : '', j(sv.topics), j(sv.formats), j(sv.attend), sv.speakers || '', j(d.involvement)].map(v => { const t = String(v ?? ''); return /^[=+\-@]/.test(t) ? "'" + t : t; }); });
+  }
+  const SV_HEAD = ['Date', 'Name', 'Email', 'Organisation', 'Describes them', 'Notify me', 'Question or perspective', 'Starred for panel', 'Themes', 'Formats', 'Attend', 'Want to hear from', 'Get involved'];
+  // Builds a real .xlsx file in the browser (no outside library): sheets of text and numbers, bold header row, column widths
+  function makeXlsx(sheets){
+    const enc = new TextEncoder(), x = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    const col = n => { let s2 = ''; n++; while (n) { const m = (n - 1) % 26; s2 = String.fromCharCode(65 + m) + s2; n = Math.floor((n - 1) / 26); } return s2; };
+    const sheetXml = sh => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : ''}<sheetData>${sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => { const ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : ''; return typeof v === 'number' ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>`; }).join('')}</row>`).join('')}</sheetData>${sh.rows.length > 1 ? `<autoFilter ref="A1:${col(sh.rows[0].length - 1)}${sh.rows.length}"/>` : ''}</worksheet>`;
+    const files = [
+      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+      ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3232B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+      ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)])
+    ].map(([n, t]) => [enc.encode(n), enc.encode(t)]);
+    const crcT = makeXlsx.t || (makeXlsx.t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+    const crc = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const parts = [], central = []; let off = 0;
+    const h = (n, b2) => { const a2 = new Uint8Array(n); const v = new DataView(a2.buffer); b2(v); return a2; };
+    files.forEach(([name, data]) => { const c = crc(data);
+      const loc = h(30, v => { v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(8, 0, true); v.setUint32(14, c, true); v.setUint32(18, data.length, true); v.setUint32(22, data.length, true); v.setUint16(26, name.length, true); });
+      parts.push(loc, name, data);
+      central.push(h(46, v => { v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); v.setUint16(6, 20, true); v.setUint32(16, c, true); v.setUint32(20, data.length, true); v.setUint32(24, data.length, true); v.setUint16(28, name.length, true); v.setUint32(42, off, true); }), name);
+      off += 30 + name.length + data.length; });
+    const cenSize = central.reduce((a2, b2) => a2 + b2.length, 0);
+    const end = h(22, v => { v.setUint32(0, 0x06054b50, true); v.setUint16(8, files.length, true); v.setUint16(10, files.length, true); v.setUint32(12, cenSize, true); v.setUint32(16, off, true); });
+    return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function surveyXlsx(){
+    const rows = surveyRows(), all = S.evSurvey || [], name = `Design-Exchange-2027-questionnaire-${dkey(new Date())}.xlsx`;
+    const summary = [['Question', 'Answer', 'Responses', 'Share']];
+    SV_Q.forEach(([k, t]) => { const m = {}; all.forEach(q => { const d = q.details || {}, v = k === 'involvement' ? d.involvement : (d.survey || {})[k]; (Array.isArray(v) ? v : v ? [v] : []).forEach(x2 => { m[x2] = (m[x2] || 0) + 1; }); }); Object.entries(m).sort((a2, b2) => b2[1] - a2[1]).forEach(([a2, n]) => summary.push([t, a2, n, all.length ? Math.round(n / all.length * 100) + '%' : ''])); });
+    const blob = makeXlsx([{ name: 'Responses', rows: [SV_HEAD, ...rows], widths: [17, 18, 28, 22, 28, 10, 70, 12, 48, 36, 24, 32, 32] }, { name: 'Summary', rows: summary, widths: [32, 44, 12, 10] }]);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); toast('Excel file downloaded');
+  }
+  function surveyCsv(){
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [SV_HEAD.map(q).join(','), ...surveyRows().map(r => r.map(q).join(','))].join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'design-exchange-2027-questionnaire.csv'; a.click();
+  }
+
+  /* ---------- Events: seats and guest list ---------- */
+  function evCheckinHtml(R, ev){
+    const res = R.filter(q => ['reserved', 'attended'].includes(q.seat_status)), inn = res.filter(q => q.seat_status === 'attended');
+    const seatsIn = inn.reduce((a, q) => a + (q.seats || 1), 0), seatsRes = res.reduce((a, q) => a + (q.seats || 1), 0);
+    return `<div class="ci-wrap"><div class="ci-top"><div class="ci-count"><b>${inn.length}</b><span>of ${res.length} guests checked in<small>${seatsIn} of ${seatsRes} seats · ${ev.capacity} capacity</small></span></div><span class="bar ci-bar"><i style="width:${res.length ? Math.round(inn.length / res.length * 100) : 0}%"></i></span></div>
+      <div class="ci-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="ciQ" placeholder="Search a guest’s name, company or email" autocomplete="off" value="${esc(S.ciQ || '')}" aria-label="Search guests"><button type="button" class="btn red" id="ciGo">Search</button></div>
+      <p class="sub ci-hint">Type part of a name and press Enter. If only one guest matches, Enter checks them in.</p>
+      <div id="ciList" class="ci-list"></div></div>`;
+  }
+  function bindCheckin(R, ev){
+    const inp = $('#ciQ'), box = $('#ciList');
+    const t = d => new Date(d).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const draw = () => {
+      const q = (inp.value || '').trim().toLowerCase(); S.ciQ = inp.value;
+      const pool = q ? R.filter(x => [x.name, x.company, x.email, x.phone, (x.details || {}).job_title].join(' ').toLowerCase().includes(q)) : R.filter(x => ['reserved', 'attended'].includes(x.seat_status));
+      const order = { reserved: 0, attended: 1, requested: 2, waitlist: 3, declined: 4, cancelled: 5 };
+      pool.sort((a, b) => (order[a.seat_status] ?? 9) - (order[b.seat_status] ?? 9) || a.name.localeCompare(b.name));
+      box.innerHTML = pool.length ? pool.slice(0, 60).map(x => { const st = x.seat_status || 'requested', d = x.details || {};
+        const act = st === 'reserved' ? `<button class="btn ci-in" data-ci="${esc(x.id)}" data-to="attended">Check in${(x.seats || 1) > 1 ? ' (2)' : ''}</button>`
+          : st === 'attended' ? `<span class="ci-done">✓ Checked in${x.checked_in_at ? ' ' + t(x.checked_in_at) : ''}</span><button class="btn ghost sm" data-ci="${esc(x.id)}" data-to="reserved">Undo</button>`
+          : ['requested', 'waitlist'].includes(st) ? `<span class="ci-warn">No seat reserved</span><button class="btn ghost sm" data-ci="${esc(x.id)}" data-to="attended" data-walk="1">Check in anyway</button>`
+          : `<span class="ci-warn">${SEAT_ST[st][0]}</span>`;
+        return `<div class="ci-row ${st === 'attended' ? 'done' : ''}"><span class="av">${esc(initials(x.name))}</span><span class="ci-t"><b>${esc(x.name)}</b><small>${esc([d.job_title, x.company].filter(Boolean).join(', ') || x.email)}${(x.seats || 1) > 1 ? ' · <em class="ci-g">+1 guest</em>' : ''}</small></span><span class="ci-act">${act}</span></div>`; }).join('')
+        : `<p class="empty">${q ? `No guest matches “${esc(inp.value)}”. Check the spelling, or search by company or email.` : 'No reserved guests yet.'}</p>`;
+      $$('[data-ci]', box).forEach(b => b.onclick = () => go2(b.dataset.ci, b.dataset.to, b.dataset.walk));
+      return pool;
+    };
+    const go2 = async (id, to, walk) => {
+      if (walk && !confirm('This guest has no reserved seat. Check them in anyway? This takes a seat if one is free.')) return;
+      const { error } = await S.sb.from('enquiries').update({ seat_status: to }).eq('id', id);
+      if (error) return toast(/Fully booked/.test(error.message) ? 'No seats left to check this guest in' : 'Couldn’t update the guest');
+      const g = R.find(x => x.id === id); toast(to === 'attended' ? `${g ? g.name : 'Guest'} checked in` : 'Check-in undone');
+      const keep = inp.value; await renderEvents(); const i = $('#ciQ'); if (i) { i.value = to === 'attended' ? '' : keep; S.ciQ = i.value; i.dispatchEvent(new Event('input')); i.focus(); }
+    };
+    inp.oninput = draw;
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const pool = draw(), ready = pool.filter(x => x.seat_status === 'reserved'); if (pool.length === 1 && ready.length === 1) go2(ready[0].id, 'attended'); } };
+    $('#ciGo').onclick = () => { draw(); inp.focus(); };
+    draw(); setTimeout(() => inp.focus(), 50);
+  }
+
+
+  const SEAT_ST = { requested: ['Request', '#a16207'], reserved: ['Reserved', '#15803d'], waitlist: ['Waitlist', '#7c3aed'], declined: ['Declined', '#64748b'], cancelled: ['Cancelled', '#64748b'], attended: ['Attended', '#0369a1'] };
+  async function loadEvents(){ const [a, b, c] = await Promise.all([S.sb.from('events').select('*').order('event_date', { ascending: false }), S.sb.from('enquiries').select('*').eq('kind', 'event').order('created_at'), S.sb.from('enquiries').select('*').eq('kind', 'survey').order('created_at', { ascending: false })]); S.events = a.data || []; S.evRegs = b.data || []; S.evSurvey = c.data || []; }
+  async function renderEvents(){
+    await loadEvents();
+    if (!S.events.length) return main('<div class="notice"><h1>Events</h1><p class="sub">No events yet. Run the latest setup.sql to add The Design Exchange.</p></div>');
+    const ev = S.events.find(e => e.id === S.evId) || S.events[0]; S.evId = ev.id; if (!S.evTabSet) { S.evTabSet = true; if ((S.evSurvey || []).length) S.evTab = 'survey'; }
+    const R = S.evRegs.filter(q => (q.details || {}).event === ev.id), seatsOf = st => R.filter(q => st.includes(q.seat_status || 'requested')).reduce((a, q) => a + (q.seats || 1), 0);
+    const reserved = seatsOf(['reserved', 'attended']), left = Math.max(0, ev.capacity - reserved), f = S.evTab || 'requested';
+    const tabs = [['survey', 'Questionnaire 2027', []], ['checkin', 'Check-in on the day', ['reserved', 'attended']], ['requested', 'Requests', ['requested']], ['reserved', 'Reserved', ['reserved', 'attended']], ['waitlist', 'Waitlist', ['waitlist']], ['closed', 'Declined and cancelled', ['declined', 'cancelled']], ['all', 'All', Object.keys(SEAT_ST)]];
+    const cur = tabs.find(t => t[0] === f) || tabs[1], qq = (S.evQ || '').trim().toLowerCase();
+    const match = q => !qq || [q.name, q.company, q.email, q.phone, (q.details || {}).job_title, (q.details || {}).city, (q.details || {}).audience].join(' ').toLowerCase().includes(qq);
+    const list = R.filter(q => cur[2].includes(q.seat_status || 'requested') && match(q));
+    main(`<div class="head"><div><h1>Events</h1><p class="sub">Seat requests from the website. Reserve, waitlist or decline, and guests are emailed automatically.</p></div>${S.events.length > 1 ? `<select id="evPick" class="hub-pick">${S.events.map(e => `<option value="${esc(e.id)}" ${e.id === ev.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select>` : ''}</div>
+      <div class="card ev-cap"><div><b>${esc(ev.title)}</b><small>${fmtD(ev.event_date)}${ev.start_time ? ' · ' + esc(ev.start_time) : ''} · ${esc(ev.venue || 'Venue to be announced')}</small></div>
+        <div class="ev-capbar"><span><b>${reserved}</b> of ${ev.capacity} seats reserved · <b style="color:${left ? 'inherit' : 'var(--red)'}">${left ? left + ' left' : 'Fully booked'}</b></span><span class="bar"><i style="width:${Math.min(100, reserved / ev.capacity * 100)}%;background:${left ? 'var(--ok)' : 'var(--red)'}"></i></span></div>
+        <button class="btn ghost sm" id="evEdit">Event details</button></div>
+      <div class="grid g4" style="margin-top:14px">${kpi('Requests waiting', R.filter(q => (q.seat_status || 'requested') === 'requested').length, seatsOf(['requested']) + (seatsOf(['requested']) === 1 ? ' seat asked for' : ' seats asked for'))}${kpi('Reserved', reserved, R.filter(q => ['reserved', 'attended'].includes(q.seat_status)).length + ' guests')}${kpi('Waitlist', R.filter(q => q.seat_status === 'waitlist').length, seatsOf(['waitlist']) + (seatsOf(['waitlist']) === 1 ? ' seat' : ' seats'))}${kpi('Declined or cancelled', R.filter(q => ['declined', 'cancelled'].includes(q.seat_status)).length, '')}</div>
+      <div class="toolbar" style="margin-top:14px"><div class="seg">${tabs.map(([k, l, st]) => `<button data-evt="${k}" class="${cur[0] === k ? 'on' : ''}">${l} <em class="soft">${k === 'survey' ? (S.evSurvey || []).length : R.filter(q => st.includes(q.seat_status || 'requested')).length}</em></button>`).join('')}</div>
+        ${cur[0] === 'survey' ? `<input type="search" id="evQ" class="ev-q" placeholder="Search name, company or email" value="${esc(S.evQ || '')}"><button class="btn ghost sm" id="svXlsx">Download Excel</button><button class="btn ghost sm" id="svCsv">CSV</button>` : ''}${!['checkin', 'survey'].includes(cur[0]) ? `<input type="search" id="evQ" class="ev-q" placeholder="Search name, company or email" value="${esc(S.evQ || '')}"><label class="bill"><input type="checkbox" id="evMail" ${S.evMail === false ? '' : 'checked'}>Also email waitlisted, declined and cancelled guests</label>` : ''}${cur[0] !== 'survey' ? '<button class="btn ghost sm" id="evCsv">Guest list CSV</button>' : ''}</div>
+      ${cur[0] === 'survey' ? surveyHtml(qq) : cur[0] === 'checkin' ? evCheckinHtml(R, ev) : `<div class="card" style="margin-top:10px">${list.length ? `<div class="ev-bulk" id="evBulk" hidden><span id="evSelN"></span><button class="btn sm" data-bulk="reserved">Reserve seats</button><button class="btn ghost sm" data-bulk="waitlist">Waitlist</button><button class="btn ghost sm" data-bulk="declined">Decline</button></div>
+        <div class="scroll"><table class="sheet ev-t"><thead><tr><th><input type="checkbox" id="evAll" aria-label="Select all"></th><th style="text-align:left">Guest</th><th style="text-align:left">Contact</th><th>Seats</th><th style="text-align:left">Requested</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>${list.map(q => { const st = q.seat_status || 'requested', d = q.details || {};
+          const acts = st === 'requested' ? [['reserved', 'Reserve', 'btn sm'], ['waitlist', 'Waitlist', 'btn ghost sm'], ['declined', 'Decline', 'btn ghost sm']] : st === 'waitlist' ? [['reserved', 'Reserve', 'btn sm'], ['declined', 'Decline', 'btn ghost sm']] : st === 'reserved' ? [['attended', 'Attended', 'btn ghost sm'], ['cancelled', 'Cancel', 'btn ghost sm']] : st === 'attended' ? [['reserved', 'Undo', 'btn ghost sm']] : [['requested', 'Reopen', 'btn ghost sm']];
+          return `<tr><td><input type="checkbox" data-sel="${esc(q.id)}" aria-label="Select ${esc(q.name)}"></td><td style="text-align:left"><b style="font-weight:500">${esc(q.name)}</b><small class="sub" style="display:block">${esc([d.job_title, q.company].filter(Boolean).join(', '))}${d.city ? ' · ' + esc(d.city) : ''}</small>${d.audience ? `<small class="ev-aud">${esc(d.audience)}</small>` : ''}${(d.involvement || []).length ? `<small class="sub" style="display:block">Get involved: ${esc(d.involvement.join(', '))}</small>` : ''}${q.message ? `<small class="sub" style="display:block;color:var(--ink)">“${esc(q.message.slice(0, 90))}”</small>` : ''}</td><td style="text-align:left"><a href="mailto:${esc(q.email)}">${esc(q.email)}</a><small class="sub" style="display:block">${esc(q.phone || '')}</small></td><td>${q.seats || 1}</td><td style="text-align:left">${new Date(q.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</td><td><span class="pst" style="--c:${SEAT_ST[st][1]}">${SEAT_ST[st][0]}</span></td><td style="text-align:right;white-space:nowrap">${acts.map(([v, l, c]) => `<button class="${c}" data-seat="${v}" data-q="${esc(q.id)}">${l}</button>`).join(' ')}</td></tr>`; }).join('')}</tbody></table></div>` : `<p class="empty">${qq ? 'No one matches that search.' : 'Nothing here yet.'}</p>`}</div>`}`);
+    if (cur[0] === 'survey') { const cap = $('.ev-cap'); if (cap) cap.remove(); const g = $$('#main .grid.g4, main .grid.g4')[0]; if (g) g.remove(); const sub = $('.head .sub'); if (sub) sub.textContent = 'What people want from The Design Exchange in 2027, from the questionnaire on the event page.'; }
+    if ($('#evPick')) $('#evPick').onchange = e => { S.evId = e.target.value; renderEvents(); };
+    $$('[data-evt]').forEach(b => b.onclick = () => { S.evTab = b.dataset.evt; renderEvents(); });
+    if ($('#evMail')) $('#evMail').onchange = e => { S.evMail = e.target.checked; };
+    if ($('#evQ')) $('#evQ').oninput = e => { S.evQ = e.target.value; clearTimeout(S.evQT); S.evQT = setTimeout(() => renderEvents().then(() => { const i = $('#evQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }), 250); };
+    if (cur[0] === 'checkin') bindCheckin(R, ev);
+    const setSeats = async (ids, st) => {
+      for (const id of ids) { const { error } = await S.sb.from('enquiries').update({ seat_status: st }).eq('id', id); if (error) { toast(/Fully booked/.test(error.message) ? error.message : 'Couldn’t update the seat'); await renderEvents(); return; } }
+      const mail = st === 'reserved' || (S.evMail !== false && ['waitlist', 'declined', 'cancelled'].includes(st));
+      if (mail) S.sb.functions.invoke('notify', { body: { job: 'event', kind: 'seat', ids } }).catch(() => {});
+      toast(`${ids.length} guest${ids.length === 1 ? '' : 's'} ${SEAT_ST[st][0].toLowerCase()}${mail ? (st === 'reserved' ? ' · confirmation emailed' : ' · email sent') : ''}`); renderEvents();
+    };
+    $$('[data-seat]').forEach(b => b.onclick = () => setSeats([b.dataset.q], b.dataset.seat));
+    const sel = () => $$('[data-sel]:checked').map(c => c.dataset.sel);
+    const upd = () => { const n = sel().length; $('#evBulk').hidden = !n; $('#evSelN').textContent = `${n} selected`; };
+    $$('[data-sel]').forEach(c => c.onchange = upd);
+    if ($('#evAll')) $('#evAll').onchange = e => { $$('[data-sel]').forEach(c => c.checked = e.target.checked); upd(); };
+    $$('[data-bulk]').forEach(b => b.onclick = () => { const ids = sel(); if (b.dataset.bulk === 'declined' && !confirm(`Decline ${ids.length} request${ids.length === 1 ? '' : 's'}?`)) return; setSeats(ids, b.dataset.bulk); });
+    if ($('#svCsv')) $('#svCsv').onclick = surveyCsv;
+    if ($('#svXlsx')) $('#svXlsx').onclick = surveyXlsx;
+    if ($('#svStar')) $('#svStar').onclick = () => { S.svStar = !S.svStar; renderEvents(); };
+    $$('[data-svstar]').forEach(b => b.onclick = async () => { const r = (S.evSurvey || []).find(x => x.id === b.dataset.svstar); if (!r) return; const office = { ...(r.office || {}), panel: !(r.office || {}).panel };
+      const { error } = await S.sb.from('enquiries').update({ office }).eq('id', r.id); if (error) return toast('Couldn’t save the star'); r.office = office; toast(office.panel ? 'Starred for the panel' : 'Star removed'); renderEvents(); });
+    if ($('#svCopy')) $('#svCopy').onclick = async () => { const rows = (S.evSurvey || []).filter(q => (((q.details || {}).survey || {}).question || q.message) && (!S.svStar || (q.office || {}).panel));
+      const txt = rows.map((q, i) => `${i + 1}. ${((q.details || {}).survey || {}).question || q.message}${(q.details || {}).audience ? ` (${q.details.audience})` : ''}`).join('\n\n');
+      try { await navigator.clipboard.writeText(txt); toast(`${rows.length} copied for the speaker brief`); } catch (e) { toast('Couldn’t copy'); } };
+    if ($('#evCsv')) $('#evCsv').onclick = () => { const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`; const rows = R.slice().sort((a, b) => (a.seat_status || '').localeCompare(b.seat_status || '') || a.name.localeCompare(b.name));
+      const csv = ['First name,Last name,Organisation,Job title,City,Describes them,Email,Phone,Seats,Status,Requested,Checked in,Heard via,Get involved,Notes', ...rows.map(r => { const d = r.details || {}; return [d.first_name || r.name, d.last_name || '', r.company, d.job_title, d.city, d.audience, r.email, r.phone, r.seats || 1, SEAT_ST[r.seat_status || 'requested'][0], new Date(r.created_at).toISOString().slice(0, 10), r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : '', d.heard_via, (d.involvement || []).join('; '), r.message].map(q).join(','); })].join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = `guest-list-${ev.id}.csv`; a.click(); };
+    if ($('#evEdit')) $('#evEdit').onclick = () => {
+      $('#editForm').innerHTML = `<div class="c6"><h2>Event details</h2><p class="sub">Used in seat confirmation emails and the seat count on the website.</p></div>
+        <label class="c6">Title<input name="title" required maxlength="160" value="${esc(ev.title)}"></label>
+        <label class="c2">Date<input type="date" name="event_date" required value="${ev.event_date}"></label><label class="c2">Start time<input name="start_time" maxlength="40" value="${esc(ev.start_time || '')}" placeholder="e.g. 5:00pm"></label><label class="c2">Seats<input type="number" name="capacity" min="1" max="5000" required value="${ev.capacity}"></label>
+        <label class="c6">Venue<input name="venue" maxlength="200" value="${esc(ev.venue || '')}" placeholder="Venue to be announced"></label>
+        <label class="bill c6"><input type="checkbox" name="open" ${ev.open ? 'checked' : ''}>Taking seat requests</label>
+        <div class="c6 dlg-actions"><button class="btn ghost" value="cancel" formnovalidate>Cancel</button><button class="btn red" value="save">Save</button></div>`;
+      const dlg = $('#editDlg'), fm = $('#editForm'); dlg.showModal();
+      fm.onsubmit = async e => { if (e.submitter?.value !== 'save') return; e.preventDefault(); const d = new FormData(fm);
+        if (Number(d.get('capacity')) < reserved) return toast(`${reserved} seats are already reserved`);
+        const { error } = await S.sb.from('events').update({ title: String(d.get('title')).trim(), event_date: d.get('event_date'), start_time: String(d.get('start_time') || '').trim(), capacity: Number(d.get('capacity')), venue: String(d.get('venue') || '').trim(), open: d.get('open') === 'on', updated_at: new Date().toISOString() }).eq('id', ev.id);
+        if (error) return toast('Couldn’t save the event'); dlg.close(); toast('Event saved'); renderEvents(); };
+    };
+  }
+
   /* ---------- workspace settings (admin) ---------- */
   function renderSettings(){
     const c = S.settings, lastMonthEnd = dkey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), thisWeek = dkey(startOfWeek(0));
@@ -1974,21 +2358,26 @@
         <h2 class="c6" style="margin-top:12px">Two-step login</h2>
         <label class="c3">Require a code from a phone app for<select name="require_mfa"><option value="none" ${c.require_mfa === 'none' ? 'selected' : ''}>Nobody (optional for everyone)</option><option value="admins" ${(c.require_mfa || 'admins') === 'admins' ? 'selected' : ''}>Admins</option><option value="everyone" ${c.require_mfa === 'everyone' ? 'selected' : ''}>Everyone</option></select></label>
         <p class="c3 sub" style="font-size:12px;align-self:end">People who are required to use it are asked to set it up the next time they sign in.</p>
+        <label class="c3">Sign people out after no activity for<select name="idle_signout_minutes">${[[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [0, 'Never']].map(([v, l]) => `<option value="${v}" ${Number(c.idle_signout_minutes ?? 60) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <p class="c3 sub" style="font-size:12px;align-self:end">Protects shared and lost devices. People get a one-minute warning first.</p>
         <h2 class="c6" style="margin-top:12px">Working hours and overtime</h2>
         <label class="c2">Standard day (hours)<input type="number" name="daily_hours" min="1" max="24" step="0.5" value="${c.daily_hours}" required></label>
         <label class="c2">Standard week (hours)<input type="number" name="weekly_hours" min="1" max="100" step="0.5" value="${c.weekly_hours}" required></label>
         <label class="c2">Weekly target (hours)<input type="number" name="weekly_target" min="0" max="100" step="0.5" value="${c.weekly_target}" required></label>
         <p class="c6 sub" style="font-size:12px">Overtime is time over the standard day or week. The weekly target appears on each person’s timesheet and in their Friday email.</p>
         <div class="c6" style="display:flex;justify-content:flex-end"><button class="btn red">Save settings</button></div>
-      </form>${ratesHtml()}${invoiceSettingsHtml()}${leaveSettingsHtml()}`);
+      </form>
+      ${can('settings') ? catCardHtml() + listsCardHtml() : ''}${ratesHtml()}${invoiceSettingsHtml()}${leaveSettingsHtml()}`);
     bindLeaveSettings(); bindRates(); bindInvoiceSettings();
     $$('[data-lock]').forEach(b => b.onclick = () => { $('#setF').lock_before.value = b.dataset.lock; });
+    if ($('#catBox')) bindCats();
+    if ($('#listBox')) bindLists();
     $('#setF').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
-      const row = { require_mfa: f.get('require_mfa') || 'admins', lock_before: f.get('lock_before') || null, daily_hours: Number(f.get('daily_hours')), weekly_hours: Number(f.get('weekly_hours')), weekly_target: Number(f.get('weekly_target')), updated_at: new Date().toISOString() };
+      const row = { require_mfa: f.get('require_mfa') || 'admins', idle_signout_minutes: Number(f.get('idle_signout_minutes') ?? 60), lock_before: f.get('lock_before') || null, daily_hours: Number(f.get('daily_hours')), weekly_hours: Number(f.get('weekly_hours')), weekly_target: Number(f.get('weekly_target')), updated_at: new Date().toISOString() };
       const { error } = await S.sb.from('settings').update(row).eq('id', 1);
       if (error) return toast('Only admins can change these settings');
-      S.settings = { ...S.settings, ...row }; toast('Settings saved');
+      S.settings = { ...S.settings, ...row }; if (S.idleReset) S.idleReset(); toast('Settings saved');
     };
   }
 

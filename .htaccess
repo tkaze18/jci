@@ -1,0 +1,59 @@
+# James Cubitt Interiors: security settings for Apache / cPanel hosting
+Options -Indexes
+# Don't reveal the server software or version on error pages
+ServerSignature Off
+# (The Server header itself can only be shortened in the main server configuration; see README.txt.)
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Always use HTTPS
+  RewriteCond %{HTTPS} !=on
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  # Block hidden files (.git, .env and so on), except .well-known
+  RewriteRule "(^|/)\.(?!well-known/)" - [F]
+  # The setup files are for your developer, not the public
+  RewriteRule ^staff-portal-setup(/|$) - [F]
+  # Clean page addresses: anything that isn't a real file or folder opens the website app
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_URI} !^/(staff|assets)/
+  RewriteRule ^ /index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob: data:; connect-src 'self' https://*.supabase.co; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests; frame-ancestors 'none'"
+  <If "%{REQUEST_URI} =~ m#^/staff/#">
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests; frame-ancestors 'none'"
+    Header always set Cache-Control "no-store"
+    Header always set X-Robots-Tag "noindex, nofollow"
+  </If>
+  # Remove headers that reveal the software behind the site
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
+  Header always unset X-AspNet-Version
+  Header always unset X-AspNetMvc-Version
+  Header always unset X-Generator
+  # LiteSpeed (common on cPanel hosting) honours this; Apache ignores it safely
+  Header always unset Server
+  Header unset Server
+</IfModule>
+
+
+<FilesMatch "\.(md|sql|ts|txt|zip|bak|log|config)$">
+  Require all denied
+</FilesMatch>
+<FilesMatch "^(robots\.txt|sitemap\.xml|site\.webmanifest)$">
+  Require all granted
+</FilesMatch>
+<Files "security.txt">
+  Require all granted
+</Files>
+
+AddType application/manifest+json .webmanifest
+AddType image/x-icon .ico
